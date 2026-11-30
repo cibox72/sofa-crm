@@ -3,14 +3,12 @@ import { cors } from 'hono/cors';
 
 const app = new Hono();
 
-// Middleware CORS per permettere al frontend di chiamare l'API
 app.use('*', cors({
   origin: '*',
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowHeaders: ['Content-Type', 'Authorization']
 }));
 
-// Middleware autenticazione admin
 app.use('/api/admin/*', async (c, next) => {
   const auth = c.req.header('Authorization');
   const expected = 'Basic ' + btoa(c.env.ADMIN_USER + ':' + c.env.ADMIN_PASS);
@@ -124,7 +122,7 @@ app.delete('/api/admin/products/:id', async (c) => {
   return c.json({ success: true });
 });
 
-// ============ IMMAGINI PRODOTTI (upload su R2) ============
+// ============ IMMAGINI PRODOTTI ============
 app.post('/api/admin/products/:id/images', async (c) => {
   const formData = await c.req.formData();
   const file = formData.get('image');
@@ -157,10 +155,10 @@ app.delete('/api/admin/products/:productId/images/:imageId', async (c) => {
   return c.json({ success: true });
 });
 
-// ============ PREVENTIVI ============
+// ============ PREVENTIVI (VERSIONE PROFESSIONALE) ============
 app.get('/api/admin/quotes', async (c) => {
   const res = await c.env.DB.prepare(`
-    SELECT q.*, c.name as customer_name, c.surname as customer_surname 
+    SELECT q.*, c.name as customer_name, c.surname as customer_surname, c.phone as customer_phone
     FROM quotes q LEFT JOIN customers c ON q.customer_id=c.id 
     ORDER BY q.created_at DESC
   `).all();
@@ -168,9 +166,20 @@ app.get('/api/admin/quotes', async (c) => {
 });
 
 app.get('/api/admin/quotes/:id', async (c) => {
-  const quote = await c.env.DB.prepare('SELECT * FROM quotes WHERE id=?').bind(c.req.param('id')).first();
+  const quote = await c.env.DB.prepare(`
+    SELECT q.*, c.name as customer_name, c.surname as customer_surname, c.phone as customer_phone,
+           c.address as customer_address, c.city as customer_city
+    FROM quotes q LEFT JOIN customers c ON q.customer_id=c.id 
+    WHERE q.id=?
+  `).bind(c.req.param('id')).first();
+  
+  if (!quote) return c.json({ error: 'Non trovato' }, 404);
+  
   const items = await c.env.DB.prepare('SELECT * FROM quote_items WHERE quote_id=?').bind(c.req.param('id')).all();
-  return c.json({ ...quote, items: items.results });
+  const payments = await c.env.DB.prepare('SELECT * FROM quote_payments WHERE quote_id=?').bind(c.req.param('id')).all();
+  const signatures = await c.env.DB.prepare('SELECT * FROM quote_signatures WHERE quote_id=?').bind(c.req.param('id')).all();
+  
+  return c.json({ ...quote, items: items.results, payments: payments.results, signatures: signatures.results });
 });
 
 app.post('/api/admin/quotes', async (c) => {
@@ -181,10 +190,34 @@ app.post('/api/admin/quotes', async (c) => {
   const number = `Q-${year}-${String(nextNum).padStart(4, '0')}`;
   
   const token = crypto.randomUUID();
+  
+  // Calcoli automatici
+  const subtotal = data.items.reduce((sum, item) => sum + (parseFloat(item.total) || 0), 0);
+  let discountAmount = 0;
+  
+  if (data.discount_type === 'percent') {
+    discountAmount = subtotal * (parseFloat(data.discount_value) / 100);
+  } else if (data.discount_type === 'fixed') {
+    discountAmount = parseFloat(data.discount_value) || 0;
+  }
+  
+  const finalTotal = subtotal - discountAmount;
+  const depositAmount = parseFloat(data.deposit_amount) || 0;
+  const balanceAmount = finalTotal - depositAmount;
+  
   await c.env.DB.prepare(`
-    INSERT INTO quotes (quote_number, customer_id, status, total_amount, notes, whatsapp_token)
-    VALUES (?, ?, 'draft', ?, ?, ?)
-  `).bind(number, data.customer_id, data.total_amount, data.notes, token).run();
+    INSERT INTO quotes (quote_number, customer_id, status, total_amount, notes, whatsapp_token,
+      delivery_address, delivery_city, delivery_notes, product_description,
+      discount_type, discount_value, coupon_code, subtotal, discount_amount, final_total,
+      deposit_amount, deposit_date, balance_amount, balance_due_date)
+    VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    number, data.customer_id, finalTotal, data.notes, token,
+    data.delivery_address, data.delivery_city, data.delivery_notes, data.product_description,
+    data.discount_type || 'none', data.discount_value || 0, data.coupon_code,
+    subtotal, discountAmount, finalTotal,
+    depositAmount, data.deposit_date, balanceAmount, data.balance_due_date
+  ).run();
   
   const quote = await c.env.DB.prepare('SELECT id FROM quotes WHERE quote_number=?').bind(number).first();
   
@@ -195,14 +228,49 @@ app.post('/api/admin/quotes', async (c) => {
     `).bind(quote.id, item.product_id, item.description, item.quantity, item.unit_price, item.discount, item.total).run();
   }
   
-  return c.json({ quote_number: number, whatsapp_token: token });
+  // Salva pagamenti/acconti se presenti
+  if (data.payments && data.payments.length > 0) {
+    for (const payment of data.payments) {
+      await c.env.DB.prepare(`
+        INSERT INTO quote_payments (quote_id, amount, payment_date, payment_method, notes)
+        VALUES (?, ?, ?, ?, ?)
+      `).bind(quote.id, payment.amount, payment.payment_date, payment.payment_method, payment.notes).run();
+    }
+  }
+  
+  return c.json({ quote_number: number, whatsapp_token: token, quote_id: quote.id });
 });
 
 app.put('/api/admin/quotes/:id', async (c) => {
   const data = await c.req.json();
+  
+  const subtotal = data.items.reduce((sum, item) => sum + (parseFloat(item.total) || 0), 0);
+  let discountAmount = 0;
+  
+  if (data.discount_type === 'percent') {
+    discountAmount = subtotal * (parseFloat(data.discount_value) / 100);
+  } else if (data.discount_type === 'fixed') {
+    discountAmount = parseFloat(data.discount_value) || 0;
+  }
+  
+  const finalTotal = subtotal - discountAmount;
+  const depositAmount = parseFloat(data.deposit_amount) || 0;
+  const balanceAmount = finalTotal - depositAmount;
+  
   await c.env.DB.prepare(`
-    UPDATE quotes SET customer_id=?, total_amount=?, notes=? WHERE id=?
-  `).bind(data.customer_id, data.total_amount, data.notes, c.req.param('id')).run();
+    UPDATE quotes SET customer_id=?, notes=?,
+      delivery_address=?, delivery_city=?, delivery_notes=?, product_description=?,
+      discount_type=?, discount_value=?, coupon_code=?, subtotal=?, discount_amount=?, final_total=?,
+      deposit_amount=?, deposit_date=?, balance_amount=?, balance_due_date=?, total_amount=?
+    WHERE id=?
+  `).bind(
+    data.customer_id, data.notes,
+    data.delivery_address, data.delivery_city, data.delivery_notes, data.product_description,
+    data.discount_type || 'none', data.discount_value || 0, data.coupon_code,
+    subtotal, discountAmount, finalTotal,
+    depositAmount, data.deposit_date, balanceAmount, data.balance_due_date, finalTotal,
+    c.req.param('id')
+  ).run();
   
   await c.env.DB.prepare('DELETE FROM quote_items WHERE quote_id=?').bind(c.req.param('id')).run();
   for (const item of data.items) {
@@ -211,6 +279,7 @@ app.put('/api/admin/quotes/:id', async (c) => {
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `).bind(c.req.param('id'), item.product_id, item.description, item.quantity, item.unit_price, item.discount, item.total).run();
   }
+  
   return c.json({ success: true });
 });
 
@@ -219,7 +288,7 @@ app.delete('/api/admin/quotes/:id', async (c) => {
   return c.json({ success: true });
 });
 
-// Invio preventivo via WhatsApp
+// Invio preventivo via WhatsApp con link per firma
 app.post('/api/admin/quotes/:id/send-whatsapp', async (c) => {
   const quote = await c.env.DB.prepare(`
     SELECT q.*, c.name, c.surname, c.phone 
@@ -229,13 +298,54 @@ app.post('/api/admin/quotes/:id/send-whatsapp', async (c) => {
   
   if (!quote) return c.json({ error: 'Preventivo non trovato' }, 404);
   
-  const acceptUrl = `${c.env.SHOP_URL}/accept/${quote.whatsapp_token}`;
-  const message = `Gentile ${quote.name} ${quote.surname},\n\nEcco il preventivo ${quote.quote_number}.\nTotale: EUR ${quote.total_amount.toFixed(2)}\n\nPer accettare: ${acceptUrl}`;
+  const signUrl = `${c.env.SHOP_URL}/sign/${quote.whatsapp_token}`;
+  const message = `Gentile ${quote.name} ${quote.surname},\n\n` +
+    `Le inviamo il preventivo ${quote.quote_number}.\n` +
+    `Totale: EUR ${parseFloat(quote.final_total || quote.total_amount).toFixed(2)}\n\n` +
+    `Per visionare e firmare il preventivo: ${signUrl}\n\n` +
+    `Cordiali saluti.`;
+  
   const waLink = `https://wa.me/${quote.phone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
   
   await c.env.DB.prepare("UPDATE quotes SET status='sent', sent_at=datetime('now') WHERE id=?").bind(c.req.param('id')).run();
   
   return c.json({ waLink });
+});
+
+// Pagina pubblica per firma del preventivo
+app.get('/api/shop/sign/:token', async (c) => {
+  const quote = await c.env.DB.prepare("SELECT * FROM quotes WHERE whatsapp_token=? AND status='sent'").bind(c.req.param('token')).first();
+  if (!quote) return c.json({ error: 'Link non valido' }, 404);
+  return c.json({ quote_id: quote.id, quote_number: quote.quote_number });
+});
+
+// Registrazione firma digitale
+app.post('/api/shop/sign/:token', async (c) => {
+  const data = await c.req.json();
+  const quote = await c.env.DB.prepare("SELECT * FROM quotes WHERE whatsapp_token=? AND status='sent'").bind(c.req.param('token')).first();
+  
+  if (!quote) return c.json({ error: 'Link non valido' }, 404);
+  
+  // Salva la firma
+  await c.env.DB.prepare(`
+    INSERT INTO quote_signatures (quote_id, signature_data, signer_name)
+    VALUES (?, ?, ?)
+  `).bind(quote.id, data.signature_data, data.signer_name).run();
+  
+  // Genera numero contratto
+  const year = new Date().getFullYear();
+  const last = await c.env.DB.prepare("SELECT contract_number FROM quotes WHERE contract_number LIKE ? ORDER BY id DESC LIMIT 1").bind(`CT-${year}-%`).first();
+  const nextNum = last ? parseInt(last.contract_number.split('-')[2]) + 1 : 1;
+  const contractNumber = `CT-${year}-${String(nextNum).padStart(4, '0')}`;
+  
+  // Trasforma in contratto
+  await c.env.DB.prepare(`
+    UPDATE quotes SET status='contract', accepted_at=datetime('now'), 
+      contract_number=?, contract_date=datetime('now'), signature_url=?
+    WHERE id=?
+  `).bind(contractNumber, data.signature_data, quote.id).run();
+  
+  return c.json({ success: true, contract_number: contractNumber });
 });
 
 // ============ APPUNTAMENTI ============
@@ -277,7 +387,7 @@ app.delete('/api/admin/appointments/:id', async (c) => {
 
 // ============ BACKUP ============
 app.get('/api/admin/backup', async (c) => {
-  const tables = ['company_settings', 'customers', 'products', 'product_images', 'quotes', 'quote_items', 'appointments'];
+  const tables = ['company_settings', 'customers', 'products', 'product_images', 'quotes', 'quote_items', 'appointments', 'quote_payments', 'quote_signatures'];
   const backup = {};
   for (const table of tables) {
     const res = await c.env.DB.prepare(`SELECT * FROM ${table}`).all();
@@ -318,7 +428,6 @@ app.get('/api/shop/products/:id', async (c) => {
   return c.json({ ...product, images: images.results });
 });
 
-// Accettazione preventivo da WhatsApp
 app.get('/api/shop/accept/:token', async (c) => {
   const quote = await c.env.DB.prepare("SELECT * FROM quotes WHERE whatsapp_token=? AND status='sent'").bind(c.req.param('token')).first();
   if (!quote) return c.html('<h1>Link non valido o già utilizzato.</h1>');
