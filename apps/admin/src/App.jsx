@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
+import Customers from './pages/Customers.jsx';
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -47,7 +48,6 @@ function Login({ onLogin }) {
   return (
     <div className="login-container">
       <div className="login-box">
-        {/* Qui andrà il logo. Per ora usiamo un segnaposto testuale */}
         <img 
           src="/logo.png" 
           alt="Logo Azienda" 
@@ -58,23 +58,11 @@ function Login({ onLogin }) {
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label>Utente</label>
-            <input 
-              type="text" 
-              value={user} 
-              onChange={(e) => setUser(e.target.value)} 
-              required 
-              autoComplete="username"
-            />
+            <input type="text" value={user} onChange={(e) => setUser(e.target.value)} required />
           </div>
           <div className="form-group">
             <label>Password</label>
-            <input 
-              type="password" 
-              value={pass} 
-              onChange={(e) => setPass(e.target.value)} 
-              required 
-              autoComplete="current-password"
-            />
+            <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} required />
           </div>
           {error && <p style={{ color: '#d32f2f', marginBottom: '1rem', fontSize: '0.9rem' }}>{error}</p>}
           <button type="submit" style={{ width: '100%' }}>Accedi</button>
@@ -92,6 +80,16 @@ function Layout({ onLogout }) {
   const goBack = () => navigate(-1);
   const goForward = () => navigate(1);
 
+  const menuItems = [
+    { path: '/', label: 'Dashboard' },
+    { path: '/customers', label: 'Clienti' },
+    { path: '/products', label: 'Prodotti' },
+    { path: '/quotes', label: 'Preventivi' },
+    { path: '/agenda', label: 'Agenda' },
+    { path: '/settings', label: 'Impostazioni' },
+    { path: '/backup', label: 'Backup' }
+  ];
+
   return (
     <div className="app-container">
       <header className="top-bar">
@@ -103,38 +101,75 @@ function Layout({ onLogout }) {
           <button onClick={onLogout}>Esci</button>
         </nav>
       </header>
-      <main className="main-content">
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          {/* Le altre rotte (Clienti, Prodotti, ecc.) verranno aggiunte nei prossimi step */}
-        </Routes>
-      </main>
+      
+      <div style={{ display: 'flex', flex: 1 }}>
+        <aside style={{ width: '250px', borderRight: '1px solid var(--border-color)', padding: '2rem 1rem', minHeight: 'calc(100vh - 80px)' }}>
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {menuItems.map(item => (
+              <Link 
+                key={item.path} 
+                to={item.path}
+                style={{
+                  textDecoration: 'none',
+                  color: location.pathname === item.path ? '#ffffff' : 'var(--text-primary)',
+                  backgroundColor: location.pathname === item.path ? '#111111' : 'transparent',
+                  padding: '0.75rem 1rem',
+                  fontSize: '0.9rem',
+                  fontWeight: location.pathname === item.path ? '500' : '400',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+        </aside>
+        
+        <main className="main-content">
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/customers" element={<Customers />} />
+            {/* Le altre rotte verranno aggiunte nei prossimi step */}
+          </Routes>
+        </main>
+      </div>
     </div>
   );
 }
 
 function Dashboard() {
+  const navigate = useNavigate();
+
+  const cards = [
+    { path: '/customers', title: 'Clienti', desc: 'Gestione anagrafica' },
+    { path: '/products', title: 'Prodotti', desc: 'Catalogo divani' },
+    { path: '/quotes', title: 'Preventivi', desc: 'Gestione offerte' },
+    { path: '/agenda', title: 'Agenda', desc: 'Appuntamenti' }
+  ];
+
   return (
     <div>
       <h2>Dashboard</h2>
-      <p style={{ color: 'var(--text-secondary)' }}>Benvenuto nel gestionale. Seleziona una sezione dal menu.</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '2rem', marginTop: '3rem' }}>
-        <div style={{ padding: '2rem', border: '1px solid var(--border-color)', textAlign: 'center' }}>
-          <h3>Clienti</h3>
-          <p>Gestione anagrafica</p>
-        </div>
-        <div style={{ padding: '2rem', border: '1px solid var(--border-color)', textAlign: 'center' }}>
-          <h3>Prodotti</h3>
-          <p>Catalogo divani</p>
-        </div>
-        <div style={{ padding: '2rem', border: '1px solid var(--border-color)', textAlign: 'center' }}>
-          <h3>Preventivi</h3>
-          <p>Gestione offerte</p>
-        </div>
-        <div style={{ padding: '2rem', border: '1px solid var(--border-color)', textAlign: 'center' }}>
-          <h3>Agenda</h3>
-          <p>Appuntamenti</p>
-        </div>
+      <p style={{ color: 'var(--text-secondary)', marginBottom: '3rem' }}>Benvenuto nel gestionale. Seleziona una sezione.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '2rem' }}>
+        {cards.map(card => (
+          <div 
+            key={card.path}
+            onClick={() => navigate(card.path)}
+            style={{ 
+              padding: '2rem', 
+              border: '1px solid var(--border-color)', 
+              textAlign: 'center', 
+              cursor: 'pointer',
+              transition: 'all 0.3s ease'
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#111111'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border-color)'; e.currentTarget.style.transform = 'translateY(0)'; }}
+          >
+            <h3 style={{ marginBottom: '0.5rem' }}>{card.title}</h3>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{card.desc}</p>
+          </div>
+        ))}
       </div>
     </div>
   );
