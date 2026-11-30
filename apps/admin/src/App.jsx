@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
 import Customers from './pages/Customers.jsx';
+import Products from './pages/Products.jsx';
+import Quotes from './pages/Quotes.jsx';
+import Agenda from './pages/Agenda.jsx';
+import Settings from './pages/Settings.jsx';
+import Backup from './pages/Backup.jsx';
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -103,8 +108,8 @@ function Layout({ onLogout }) {
       </header>
       
       <div style={{ display: 'flex', flex: 1 }}>
-        <aside style={{ width: '250px', borderRight: '1px solid var(--border-color)', padding: '2rem 1rem', minHeight: 'calc(100vh - 80px)' }}>
-          <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <aside style={{ width: '250px', borderRight: '1px solid var(--border-color)', padding: '2rem 1rem', minHeight: 'calc(100vh - 80px)', background: 'var(--bg-secondary)' }}>
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             {menuItems.map(item => (
               <Link 
                 key={item.path} 
@@ -113,10 +118,11 @@ function Layout({ onLogout }) {
                   textDecoration: 'none',
                   color: location.pathname === item.path ? '#ffffff' : 'var(--text-primary)',
                   backgroundColor: location.pathname === item.path ? '#111111' : 'transparent',
-                  padding: '0.75rem 1rem',
+                  padding: '0.85rem 1rem',
                   fontSize: '0.9rem',
                   fontWeight: location.pathname === item.path ? '500' : '400',
-                  transition: 'all 0.2s ease'
+                  transition: 'all 0.2s ease',
+                  borderLeft: location.pathname === item.path ? '3px solid #111' : '3px solid transparent'
                 }}
               >
                 {item.label}
@@ -129,7 +135,11 @@ function Layout({ onLogout }) {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/customers" element={<Customers />} />
-            {/* Le altre rotte verranno aggiunte nei prossimi step */}
+            <Route path="/products" element={<Products />} />
+            <Route path="/quotes" element={<Quotes />} />
+            <Route path="/agenda" element={<Agenda />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/backup" element={<Backup />} />
           </Routes>
         </main>
       </div>
@@ -143,8 +153,10 @@ function Dashboard() {
   const cards = [
     { path: '/customers', title: 'Clienti', desc: 'Gestione anagrafica' },
     { path: '/products', title: 'Prodotti', desc: 'Catalogo divani' },
-    { path: '/quotes', title: 'Preventivi', desc: 'Gestione offerte' },
-    { path: '/agenda', title: 'Agenda', desc: 'Appuntamenti' }
+    { path: '/quotes', title: 'Preventivi', desc: 'Offerte e contratti' },
+    { path: '/agenda', title: 'Agenda', desc: 'Appuntamenti' },
+    { path: '/settings', title: 'Impostazioni', desc: 'Dati aziendali' },
+    { path: '/backup', title: 'Backup', desc: 'Salvataggio dati' }
   ];
 
   return (
