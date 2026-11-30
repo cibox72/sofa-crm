@@ -1,0 +1,17 @@
+name = "sofa-crm-api"
+main = "packages/api/src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ADMIN_USER = "admin"
+ADMIN_PASS = "AcquA"
+SHOP_URL = "https://sofa-crm.pages.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sofa-crm-db"
+database_id = "7763e8bf-f744-47c5-a75c-059153443fd8"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "sofa-images"
