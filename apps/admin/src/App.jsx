@@ -1,39 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
-import Customers from './pages/Customers.jsx';
-import Products from './pages/Products.jsx';
-import Quotes from './pages/Quotes.jsx';
-import Agenda from './pages/Agenda.jsx';
-import Settings from './pages/Settings.jsx';
-import Backup from './pages/Backup.jsx';
-
-// ErrorBoundary: cattura i crash e mostra l'errore invece della pagina bianca
-class ErrorBoundary extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
-  static getDerivedStateFromError(error) {
-    return { hasError: true, error };
-  }
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div style={{ padding: '2rem', color: '#d32f2f', fontFamily: 'monospace', whiteSpace: 'pre-wrap' }}>
-          <h2>Errore nella pagina</h2>
-          <p>{String(this.state.error)}</p>
-          <p style={{ fontSize: '0.8rem', color: '#555' }}>
-            Copia questo messaggio e mandalo per risolvere il problema.
-          </p>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [currentPage, setCurrentPage] = useState('dashboard');
 
   useEffect(() => {
     const token = localStorage.getItem('sofa_token');
@@ -48,17 +17,14 @@ function App() {
   const handleLogout = () => {
     localStorage.removeItem('sofa_token');
     setIsAuthenticated(false);
+    setCurrentPage('dashboard');
   };
 
   if (!isAuthenticated) {
     return <Login onLogin={handleLogin} />;
   }
 
-  return (
-    <ErrorBoundary>
-      <Layout onLogout={handleLogout} />
-    </ErrorBoundary>
-  );
+  return <Layout currentPage={currentPage} setCurrentPage={setCurrentPage} onLogout={handleLogout} />;
 }
 
 function Login({ onLogin }) {
@@ -102,85 +68,79 @@ function Login({ onLogin }) {
   );
 }
 
-function Layout({ onLogout }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-
-  const goHome = () => navigate('/');
-  const goBack = () => navigate(-1);
-  const goForward = () => navigate(1);
-
+function Layout({ currentPage, setCurrentPage, onLogout }) {
   const menuItems = [
-    { path: '/', label: 'Dashboard' },
-    { path: '/customers', label: 'Clienti' },
-    { path: '/products', label: 'Prodotti' },
-    { path: '/quotes', label: 'Preventivi' },
-    { path: '/agenda', label: 'Agenda' },
-    { path: '/settings', label: 'Impostazioni' },
-    { path: '/backup', label: 'Backup' }
+    { id: 'dashboard', label: 'Dashboard' },
+    { id: 'customers', label: 'Clienti' },
+    { id: 'products', label: 'Prodotti' },
+    { id: 'quotes', label: 'Preventivi' },
+    { id: 'agenda', label: 'Agenda' },
+    { id: 'settings', label: 'Impostazioni' },
+    { id: 'backup', label: 'Backup' }
   ];
+
+  const renderPage = () => {
+    switch (currentPage) {
+      case 'dashboard': return <Dashboard setCurrentPage={setCurrentPage} />;
+      case 'customers': return <div style={{padding: '2rem'}}><h2>Clienti</h2><p>Pagina in costruzione</p></div>;
+      case 'products': return <div style={{padding: '2rem'}}><h2>Prodotti</h2><p>Pagina in costruzione</p></div>;
+      case 'quotes': return <div style={{padding: '2rem'}}><h2>Preventivi</h2><p>Pagina in costruzione</p></div>;
+      case 'agenda': return <div style={{padding: '2rem'}}><h2>Agenda</h2><p>Pagina in costruzione</p></div>;
+      case 'settings': return <div style={{padding: '2rem'}}><h2>Impostazioni</h2><p>Pagina in costruzione</p></div>;
+      case 'backup': return <div style={{padding: '2rem'}}><h2>Backup</h2><p>Pagina in costruzione</p></div>;
+      default: return <Dashboard setCurrentPage={setCurrentPage} />;
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 2rem', borderBottom: '1px solid #e5e5e5', background: '#fff' }}>
         <div style={{ fontFamily: 'serif', fontSize: '1.3rem', fontWeight: '700' }}>SofaCRM</div>
-        <nav style={{ display: 'flex', gap: '0.5rem' }}>
-          <button onClick={goBack} style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Indietro</button>
-          <button onClick={goHome} style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Home</button>
-          <button onClick={goForward} style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Avanti</button>
-          <button onClick={onLogout} style={{ padding: '0.5rem 1rem', background: '#111', color: '#fff', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Esci</button>
-        </nav>
+        <button onClick={onLogout} style={{ padding: '0.5rem 1rem', background: '#111', color: '#fff', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Esci</button>
       </header>
 
       <div style={{ display: 'flex', flex: 1 }}>
         <aside style={{ width: '220px', borderRight: '1px solid #e5e5e5', padding: '1.5rem 1rem', background: '#f8f8f8' }}>
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             {menuItems.map(item => (
-              <Link
-                key={item.path}
-                to={item.path}
+              <button
+                key={item.id}
+                onClick={() => setCurrentPage(item.id)}
                 style={{
                   textDecoration: 'none',
-                  color: location.pathname === item.path ? '#fff' : '#111',
-                  backgroundColor: location.pathname === item.path ? '#111' : 'transparent',
+                  color: currentPage === item.id ? '#fff' : '#111',
+                  backgroundColor: currentPage === item.id ? '#111' : 'transparent',
                   padding: '0.7rem 1rem',
                   fontSize: '0.85rem',
+                  border: 'none',
+                  cursor: 'pointer',
+                  textAlign: 'left',
                   transition: 'all 0.2s ease',
-                  borderLeft: '3px solid ' + (location.pathname === item.path ? '#111' : 'transparent')
+                  borderLeft: '3px solid ' + (currentPage === item.id ? '#111' : 'transparent')
                 }}
               >
                 {item.label}
-              </Link>
+              </button>
             ))}
           </nav>
         </aside>
 
         <main style={{ flex: 1, padding: '2rem', overflowX: 'auto' }}>
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/customers" element={<Customers />} />
-            <Route path="/products" element={<Products />} />
-            <Route path="/quotes" element={<Quotes />} />
-            <Route path="/agenda" element={<Agenda />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/backup" element={<Backup />} />
-          </Routes>
+          {renderPage()}
         </main>
       </div>
     </div>
   );
 }
 
-function Dashboard() {
-  const navigate = useNavigate();
-
+function Dashboard({ setCurrentPage }) {
   const cards = [
-    { path: '/customers', title: 'Clienti', desc: 'Gestione anagrafica' },
-    { path: '/products', title: 'Prodotti', desc: 'Catalogo divani' },
-    { path: '/quotes', title: 'Preventivi', desc: 'Offerte e contratti' },
-    { path: '/agenda', title: 'Agenda', desc: 'Appuntamenti' },
-    { path: '/settings', title: 'Impostazioni', desc: 'Dati aziendali' },
-    { path: '/backup', title: 'Backup', desc: 'Salvataggio dati' }
+    { id: 'customers', title: 'Clienti', desc: 'Gestione anagrafica' },
+    { id: 'products', title: 'Prodotti', desc: 'Catalogo divani' },
+    { id: 'quotes', title: 'Preventivi', desc: 'Offerte e contratti' },
+    { id: 'agenda', title: 'Agenda', desc: 'Appuntamenti' },
+    { id: 'settings', title: 'Impostazioni', desc: 'Dati aziendali' },
+    { id: 'backup', title: 'Backup', desc: 'Salvataggio dati' }
   ];
 
   return (
@@ -190,8 +150,8 @@ function Dashboard() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.5rem' }}>
         {cards.map(card => (
           <div
-            key={card.path}
-            onClick={() => navigate(card.path)}
+            key={card.id}
+            onClick={() => setCurrentPage(card.id)}
             style={{ padding: '2rem', border: '1px solid #e5e5e5', textAlign: 'center', cursor: 'pointer', transition: 'all 0.3s ease', background: '#fff' }}
             onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#111'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
             onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#e5e5e5'; e.currentTarget.style.transform = 'translateY(0)'; }}
