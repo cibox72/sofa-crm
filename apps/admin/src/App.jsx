@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import Vetrina from './pages/Vetrina.jsx';
 
+const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
+
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentPage, setCurrentPage] = useState('dashboard');
@@ -84,6 +86,8 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
   const [backupData, setBackupData] = useState('');
   const [restoreText, setRestoreText] = useState('');
   const [messaggioBackup, setMessaggioBackup] = useState('');
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [restoreLoading, setRestoreLoading] = useState(false);
 
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard' },
@@ -100,18 +104,23 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
     window.open('/vetrina', '_blank');
   };
 
-  // FUNZIONI BACKUP E RIPRISTINO
+  // BACKUP CLOUD
   const handleBackup = () => {
-    const dati = {
-      prodotti: localStorage.getItem('prodotti_catalogo') || '[]',
-      preventivi: localStorage.getItem('preventivi_archivio') || '[]',
-      contratti: localStorage.getItem('contratti_archivio') || '[]',
-      negozio: localStorage.getItem('negozio_dati') || '{}',
-      dataBackup: new Date().toISOString()
-    };
-    const json = JSON.stringify(dati, null, 2);
-    setBackupData(json);
-    setShowBackupModal(true);
+    setBackupLoading(true);
+    setMessaggioBackup('');
+    setBackupData('');
+
+    fetch(`${API_URL}/api/backup`)
+      .then(res => res.json())
+      .then(data => {
+        setBackupData(JSON.stringify(data, null, 2));
+        setBackupLoading(false);
+        setShowBackupModal(true);
+      })
+      .catch(err => {
+        setMessaggioBackup('Errore nel backup: ' + err.message);
+        setBackupLoading(false);
+      });
   };
 
   const handleDownloadBackup = () => {
@@ -135,25 +144,49 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
     setTimeout(() => setMessaggioBackup(''), 2000);
   };
 
+  // RIPRISTINO CLOUD
   const handleRestore = () => {
     setShowRestoreModal(true);
     setRestoreText('');
+    setMessaggioBackup('');
   };
 
   const handleEseguiRipristino = () => {
+    if (!restoreText.trim()) {
+      setMessaggioBackup('Incolla il contenuto del backup');
+      return;
+    }
+
+    setRestoreLoading(true);
+
     try {
       const dati = JSON.parse(restoreText);
-      if (dati.prodotti) localStorage.setItem('prodotti_catalogo', dati.prodotti);
-      if (dati.preventivi) localStorage.setItem('preventivi_archivio', dati.preventivi);
-      if (dati.contratti) localStorage.setItem('contratti_archivio', dati.contratti);
-      if (dati.negozio) localStorage.setItem('negozio_dati', dati.negozio);
-      setMessaggioBackup(`Ripristino completato. Dati del ${dati.dataBackup ? new Date(dati.dataBackup).toLocaleString('it-IT') : 'backup'}. Ricarica la pagina.`);
-      setShowRestoreModal(false);
-      setTimeout(() => {
-        window.location.reload();
-      }, 2500);
+
+      fetch(`${API_URL}/api/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(dati)
+      })
+        .then(res => res.json())
+        .then(data => {
+          if (data.ok) {
+            setMessaggioBackup(`Ripristino completato. Prodotti: ${data.contatori?.prodotti || 0}, Preventivi: ${data.contatori?.preventivi || 0}, Contratti: ${data.contatori?.contratti || 0}. La pagina si ricaricera tra 2 secondi.`);
+            setShowRestoreModal(false);
+            setTimeout(() => {
+              window.location.reload();
+            }, 2500);
+          } else {
+            setMessaggioBackup('Errore nel ripristino: ' + (data.error || 'sconosciuto'));
+          }
+          setRestoreLoading(false);
+        })
+        .catch(err => {
+          setMessaggioBackup('Errore: ' + err.message);
+          setRestoreLoading(false);
+        });
     } catch (e) {
       setMessaggioBackup('Errore: il formato del backup non e valido');
+      setRestoreLoading(false);
     }
   };
 
@@ -173,7 +206,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      {/* HEADER CON PULSANTI NAVIGAZIONE */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.8rem 2rem', borderBottom: '1px solid #e5e5e5', background: '#fff' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <button
@@ -204,17 +236,19 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <button
             onClick={handleBackup}
-            style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            title="Backup dati"
+            disabled={backupLoading}
+            style={{ padding: '0.5rem 1rem', background: '#fff', color: backupLoading ? '#999' : '#111', border: '1px solid #111', cursor: backupLoading ? 'not-allowed' : 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
+            title="Backup dati dal cloud"
           >
-            Backup
+            {backupLoading ? 'Backup...' : 'Backup'}
           </button>
           <button
             onClick={handleRestore}
-            style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            title="Ripristina dati"
+            disabled={restoreLoading}
+            style={{ padding: '0.5rem 1rem', background: '#fff', color: restoreLoading ? '#999' : '#111', border: '1px solid #111', cursor: restoreLoading ? 'not-allowed' : 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
+            title="Ripristina dati nel cloud"
           >
-            Ripristino
+            {restoreLoading ? 'Ripristino...' : 'Ripristino'}
           </button>
           <button
             onClick={onLogout}
@@ -225,7 +259,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         </div>
       </header>
 
-      {/* MESSAGGIO BACKUP/RIPRISTINO */}
       {messaggioBackup && (
         <div style={{
           padding: '0.8rem 2rem',
@@ -239,7 +272,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
       )}
 
       <div style={{ display: 'flex', flex: 1 }}>
-        {/* MENU LATERALE */}
         <aside style={{ width: '220px', borderRight: '1px solid #e5e5e5', padding: '1.5rem 1rem', background: '#f8f8f8' }}>
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             {menuItems.map(item => (
@@ -263,19 +295,17 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
           </nav>
         </aside>
 
-        {/* CONTENUTO PRINCIPALE */}
         <main style={{ flex: 1, padding: '2rem', overflowX: 'auto' }}>
           {renderPage()}
         </main>
       </div>
 
-      {/* MODAL BACKUP */}
       {showBackupModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ background: '#fff', padding: '2rem', width: '90%', maxWidth: '600px', maxHeight: '80vh', overflow: 'auto', borderRadius: '4px' }}>
-            <h3 style={{ fontFamily: 'serif', marginBottom: '1rem' }}>Backup dei dati</h3>
+            <h3 style={{ fontFamily: 'serif', marginBottom: '1rem' }}>Backup dei dati (Cloud)</h3>
             <p style={{ fontSize: '0.9rem', color: '#555', marginBottom: '1rem' }}>
-              Copia il testo qui sotto e salvalo in un file, oppure scarica direttamente il file JSON.
+              Questo e il backup completo dei dati salvati nel database cloud. Scarica il file JSON e conservalo in un luogo sicuro.
             </p>
             <textarea
               value={backupData}
@@ -297,25 +327,24 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         </div>
       )}
 
-      {/* MODAL RIPRISTINO */}
       {showRestoreModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ background: '#fff', padding: '2rem', width: '90%', maxWidth: '600px', maxHeight: '80vh', overflow: 'auto', borderRadius: '4px' }}>
-            <h3 style={{ fontFamily: 'serif', marginBottom: '1rem' }}>Ripristino dei dati</h3>
+            <h3 style={{ fontFamily: 'serif', marginBottom: '1rem' }}>Ripristino dei dati (Cloud)</h3>
             <p style={{ fontSize: '0.9rem', color: '#555', marginBottom: '1rem' }}>
-              Incolla qui sotto il contenuto del file di backup JSON. I dati attuali verranno sostituiti.
+              Incolla qui sotto il contenuto del file di backup JSON. <strong style={{color: '#c62828'}}>Attenzione: i dati attuali nel database verranno sostituiti.</strong>
             </p>
             <textarea
               value={restoreText}
               onChange={(e) => setRestoreText(e.target.value)}
-              placeholder='{"prodotti": [...], "preventivi": [...], ...}'
+              placeholder='{"dataBackup": "...", "negozio": {...}, "prodotti": [...], ...}'
               style={{ width: '100%', height: '300px', padding: '1rem', border: '1px solid #e0e0e0', fontFamily: 'monospace', fontSize: '0.8rem', boxSizing: 'border-box', resize: 'vertical' }}
             />
             <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem', flexWrap: 'wrap' }}>
-              <button onClick={handleEseguiRipristino} style={{ padding: '0.7rem 1.5rem', background: '#111', color: '#fff', border: 'none', cursor: 'pointer', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                Ripristina dati
+              <button onClick={handleEseguiRipristino} disabled={restoreLoading} style={{ padding: '0.7rem 1.5rem', background: restoreLoading ? '#999' : '#111', color: '#fff', border: 'none', cursor: restoreLoading ? 'not-allowed' : 'pointer', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                {restoreLoading ? 'Ripristino in corso...' : 'Ripristina dati'}
               </button>
-              <button onClick={() => setShowRestoreModal(false)} style={{ padding: '0.7rem 1.5rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              <button onClick={() => setShowRestoreModal(false)} disabled={restoreLoading} style={{ padding: '0.7rem 1.5rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: restoreLoading ? 'not-allowed' : 'pointer', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                 Annulla
               </button>
             </div>
