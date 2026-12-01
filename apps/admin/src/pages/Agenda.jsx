@@ -5,8 +5,8 @@ function Agenda() {
   const [dataSelezionata, setDataSelezionata] = useState(new Date().toISOString().split('T')[0]);
   const [messaggio, setMessaggio] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [numeroWhatsAppGiornata, setNumeroWhatsAppGiornata] = useState('');
 
-  // Form nuovo appuntamento
   const [form, setForm] = useState({
     id: '',
     data: '',
@@ -24,12 +24,10 @@ function Agenda() {
     if (a) setAppuntamenti(JSON.parse(a));
   }, []);
 
-  // Appuntamenti del giorno selezionato
   const appuntamentiDelGiorno = appuntamenti
     .filter(a => a.data === dataSelezionata)
     .sort((a, b) => (a.ora || '').localeCompare(b.ora || ''));
 
-  // Info data selezionata
   const dataObj = new Date(dataSelezionata + 'T00:00:00');
   const giorniSettimana = ['Domenica', 'Lunedi', 'Martedi', 'Mercoledi', 'Giovedi', 'Venerdi', 'Sabato'];
   const mesi = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
@@ -38,7 +36,6 @@ function Agenda() {
   const numeroGiorno = dataObj.getDate();
   const anno = dataObj.getFullYear();
 
-  // Navigazione date
   const vaiAlGiornoPrecedente = () => {
     const d = new Date(dataSelezionata + 'T00:00:00');
     d.setDate(d.getDate() - 1);
@@ -65,7 +62,6 @@ function Agenda() {
     }
   };
 
-  // Form
   const handleNuovoAppuntamento = () => {
     setForm({
       id: 'APP-' + Date.now().toString().slice(-6),
@@ -128,13 +124,58 @@ function Agenda() {
     localStorage.setItem('agenda_appuntamenti', JSON.stringify(aggiornati));
   };
 
-  // Ore da visualizzare (8-22)
+  // INVIO GIORNATA VIA WHATSAPP
+  const handleInviaGiornataWhatsApp = () => {
+    if (!numeroWhatsAppGiornata.trim()) {
+      setMessaggio('Inserire un numero di telefono');
+      return;
+    }
+
+    if (appuntamentiDelGiorno.length === 0) {
+      setMessaggio('Nessun appuntamento nella giornata selezionata');
+      return;
+    }
+
+    const negozio = JSON.parse(localStorage.getItem('negozio_dati') || '{}');
+    const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
+
+    const dataFormattata = `${nomeGiorno} ${numeroGiorno} ${nomeMese} ${anno}`;
+
+    let testoMessaggio = `Appuntamenti del ${dataFormattata}\n\n`;
+
+    appuntamentiDelGiorno.forEach((app, idx) => {
+      const tipoLabel = {
+        appuntamento: 'Appuntamento',
+        consegna: 'Consegna',
+        sopralluogo: 'Sopralluogo',
+        chiamata: 'Chiamata',
+        altro: 'Altro'
+      };
+      const statoIcon = app.stato === 'completato' ? '[OK]' : app.stato === 'annullato' ? '[X]' : '[ ]';
+      testoMessaggio += `${idx + 1}. ${app.ora} ${statoIcon}\n`;
+      testoMessaggio += `   ${tipoLabel[app.tipo] || 'Appuntamento'}\n`;
+      if (app.cliente) testoMessaggio += `   Cliente: ${app.cliente}\n`;
+      if (app.telefono) testoMessaggio += `   Tel: ${app.telefono}\n`;
+      if (app.prodotto) testoMessaggio += `   Prodotto: ${app.prodotto}\n`;
+      if (app.note) testoMessaggio += `   Note: ${app.note}\n`;
+      testoMessaggio += '\n';
+    });
+
+    testoMessaggio += `Totale: ${appuntamentiDelGiorno.length} ${appuntamentiDelGiorno.length === 1 ? 'appuntamento' : 'appuntamenti'}\n\n`;
+    testoMessaggio += `Cordiali saluti,\n${nomeNegozio}`;
+
+    const numeroPulito = numeroWhatsAppGiornata.replace(/[^0-9]/g, '');
+    const url = `https://wa.me/${numeroPulito}?text=${encodeURIComponent(testoMessaggio)}`;
+    window.open(url, '_blank');
+    setMessaggio('WhatsApp aperto con gli appuntamenti della giornata');
+    setTimeout(() => setMessaggio(''), 2500);
+  };
+
   const ore = [];
   for (let i = 8; i <= 22; i++) {
     ore.push(i.toString().padStart(2, '0') + ':00');
   }
 
-  // Trova appuntamento per ogni ora
   const getAppuntamentoPerOra = (ora) => {
     return appuntamentiDelGiorno.find(a => a.ora && a.ora.startsWith(ora.split(':')[0]));
   };
@@ -194,6 +235,13 @@ function Agenda() {
     border: '1px solid #111'
   };
 
+  const buttonWhatsAppStyle = {
+    ...buttonStyle,
+    background: '#25D366',
+    color: '#fff',
+    border: 'none'
+  };
+
   return (
     <div style={{ display: 'flex', gap: '1.5rem', minHeight: 'calc(100vh - 140px)' }}>
 
@@ -201,7 +249,6 @@ function Agenda() {
       <aside style={{ width: '240px', flexShrink: 0, borderRight: '1px solid #e5e5e5', paddingRight: '1.5rem' }}>
         <h3 style={{ fontFamily: 'serif', fontSize: '1.1rem', marginBottom: '1rem', color: '#111' }}>Navigazione</h3>
 
-        {/* Vai a data */}
         <div style={{ marginBottom: '1.5rem' }}>
           <label style={labelStyle}>Vai a data</label>
           <input
@@ -212,14 +259,12 @@ function Agenda() {
           />
         </div>
 
-        {/* Pulsanti navigazione */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1.5rem' }}>
           <button onClick={vaiAlGiornoPrecedente} style={buttonSecondaryStyle}>Giorno precedente</button>
           <button onClick={vaiAdOggi} style={buttonStyle}>Oggi</button>
           <button onClick={vaiAlGiornoSuccessivo} style={buttonSecondaryStyle}>Giorno successivo</button>
         </div>
 
-        {/* Lista appuntamenti del giorno */}
         <h4 style={{ fontFamily: 'serif', fontSize: '0.95rem', marginBottom: '0.8rem', color: '#111', borderBottom: '1px solid #e5e5e5', paddingBottom: '0.5rem' }}>
           Appuntamenti del giorno
         </h4>
@@ -275,7 +320,6 @@ function Agenda() {
 
       {/* ===== COLONNA CENTRALE: PAGINA AGENDA GIORNALIERA ===== */}
       <main style={{ flex: 1, border: '1px solid #e5e5e5', background: '#fff', padding: '2rem 2.5rem' }}>
-        {/* Intestazione pagina */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111', paddingBottom: '1rem', marginBottom: '2rem' }}>
           <div>
             <div style={{ fontSize: '4rem', fontFamily: 'serif', fontWeight: '300', lineHeight: '1', color: '#111' }}>
@@ -291,7 +335,6 @@ function Agenda() {
           </div>
         </div>
 
-        {/* Righe orarie */}
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           {ore.map(ora => {
             const app = getAppuntamentoPerOra(ora);
@@ -362,7 +405,6 @@ function Agenda() {
           })}
         </div>
 
-        {/* Footer pagina con mini calendario anno */}
         <div style={{ marginTop: '2rem', paddingTop: '1rem', borderTop: '1px solid #e5e5e5' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.5rem' }}>
             {mesi.map((mese, idx) => (
@@ -377,8 +419,37 @@ function Agenda() {
         </div>
       </main>
 
-      {/* ===== COLONNA DESTRA: INSERIMENTO APPUNTAMENTI ===== */}
+      {/* ===== COLONNA DESTRA: INSERIMENTO + WHATSAPP GIORNATA ===== */}
       <aside style={{ width: '280px', flexShrink: 0, borderLeft: '1px solid #e5e5e5', paddingLeft: '1.5rem' }}>
+
+        {/* SEZIONE INVIO WHATSAPP GIORNATA */}
+        <div style={{ marginBottom: '2rem', padding: '1rem', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '4px' }}>
+          <h4 style={{ fontFamily: 'serif', fontSize: '0.95rem', color: '#111', margin: '0 0 0.8rem 0' }}>
+            Invia giornata via WhatsApp
+          </h4>
+          <p style={{ fontSize: '0.75rem', color: '#666', margin: '0 0 0.8rem 0' }}>
+            Invia tutti gli appuntamenti del {numeroGiorno} {nomeMese} al numero indicato.
+          </p>
+          <div style={{ marginBottom: '0.8rem' }}>
+            <label style={labelStyle}>Numero WhatsApp</label>
+            <input
+              type="text"
+              value={numeroWhatsAppGiornata}
+              onChange={(e) => setNumeroWhatsAppGiornata(e.target.value)}
+              placeholder="Es. 393331234567"
+              style={inputStyle}
+            />
+          </div>
+          <button
+            onClick={handleInviaGiornataWhatsApp}
+            style={buttonWhatsAppStyle}
+            disabled={appuntamentiDelGiorno.length === 0}
+          >
+            Invia appuntamenti del giorno
+          </button>
+        </div>
+
+        {/* SEZIONE INSERIMENTO APPUNTAMENTO */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <h3 style={{ fontFamily: 'serif', fontSize: '1.1rem', color: '#111', margin: 0 }}>
             {showForm ? 'Modifica appuntamento' : 'Nuovo appuntamento'}
@@ -437,8 +508,8 @@ function Agenda() {
             {messaggio && (
               <div style={{
                 padding: '0.6rem',
-                background: messaggio.includes('salvato') ? '#e8f5e9' : '#ffebee',
-                color: messaggio.includes('salvato') ? '#2e7d32' : '#c62828',
+                background: messaggio.includes('salvato') || messaggio.includes('WhatsApp') ? '#e8f5e9' : '#ffebee',
+                color: messaggio.includes('salvato') || messaggio.includes('WhatsApp') ? '#2e7d32' : '#c62828',
                 borderRadius: '3px',
                 fontSize: '0.8rem'
               }}>
@@ -461,7 +532,6 @@ function Agenda() {
           </div>
         )}
 
-        {/* Info giorno */}
         <div style={{ marginTop: '2rem', padding: '1rem', background: '#f8f8f8', border: '1px solid #e5e5e5', borderRadius: '3px' }}>
           <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#888', margin: '0 0 0.3rem 0' }}>Giorno selezionato</p>
           <p style={{ fontFamily: 'serif', fontSize: '1rem', color: '#111', margin: '0 0 0.3rem 0' }}>
@@ -476,7 +546,6 @@ function Agenda() {
   );
 }
 
-// Funzione per calcolare il numero della settimana
 function getSettimana(data) {
   const d = new Date(Date.UTC(data.getFullYear(), data.getMonth(), data.getDate()));
   const dayNum = d.getUTCDay() || 7;
