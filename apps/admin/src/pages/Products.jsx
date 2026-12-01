@@ -23,13 +23,15 @@ function Products() {
     colori: '',
     misure: '',
     immagini: '',
-    prezzo: ''
+    prezzo: '',
+    visibileVetrina: false
   };
 
   const [form, setForm] = useState(formVuoto);
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value, type, checked } = e.target;
+    setForm({ ...form, [name]: type === 'checkbox' ? checked : value });
     setMessaggioSalvataggio('');
   };
 
@@ -42,7 +44,7 @@ function Products() {
   };
 
   const handleModifica = (prodotto) => {
-    setForm(prodotto);
+    setForm({ ...prodotto, visibileVetrina: prodotto.visibileVetrina || false });
     setProdottoCorrente(prodotto.id);
     setModalita('form');
     setNumeroWhatsApp('');
@@ -79,24 +81,44 @@ function Products() {
     }, 1500);
   };
 
+  const handleToggleVetrina = (id) => {
+    const aggiornati = prodotti.map(p =>
+      p.id === id ? { ...p, visibileVetrina: !p.visibileVetrina } : p
+    );
+    setProdotti(aggiornati);
+    localStorage.setItem('prodotti_catalogo', JSON.stringify(aggiornati));
+  };
+
   const handleInviaWhatsApp = () => {
     if (!numeroWhatsApp.trim()) {
       setMessaggioSalvataggio('Inserire il numero di telefono');
       return;
     }
 
+    const negozio = JSON.parse(localStorage.getItem('negozio_dati') || '{}');
+    const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
+    const indirizzo = negozio.indirizzo
+      ? `${negozio.indirizzo}, ${negozio.citta || ''}`
+      : 'Via Cimabue 13, Canicatti (AG)';
+    const linkVetrina = 'https://sofa-crm.pages.dev/vetrina';
+
     const messaggio = `Gentile${nomeCliente ? ' ' + nomeCliente : ' Cliente'},\n\n` +
       `come concordato Le invio il link al nostro catalogo divani.\n` +
       `Potra visionare modelli, misure e disponibilita dei tessuti.\n\n` +
-      `${window.location.origin}/vetrina\n\n` +
+      `${linkVetrina}\n\n` +
       `Resto a disposizione per qualsiasi informazione.\n\n` +
-      `Cordiali saluti,\n` +
-      `Piero Di Simone Salotti\n` +
-      `Via Cimabue 13, Canicatti (AG)`;
+      `Cordiali saluti,\n${nomeNegozio}\n${indirizzo}`;
 
     const numeroPulito = numeroWhatsApp.replace(/[^0-9]/g, '');
     const url = `https://wa.me/${numeroPulito}?text=${encodeURIComponent(messaggio)}`;
     window.open(url, '_blank');
+  };
+
+  const handleCopiaLinkVetrina = () => {
+    const link = 'https://sofa-crm.pages.dev/vetrina';
+    navigator.clipboard.writeText(link);
+    setMessaggioSalvataggio('Link vetrina copiato negli appunti');
+    setTimeout(() => setMessaggioSalvataggio(''), 2500);
   };
 
   const inputStyle = {
@@ -140,19 +162,30 @@ function Products() {
     border: '1px solid #111'
   };
 
+  const prodottiInVetrina = prodotti.filter(p => p.visibileVetrina).length;
+
   if (modalita === 'lista') {
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
             <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Catalogo Prodotti</h2>
             <p style={{ color: '#666', fontSize: '0.9rem' }}>
               {prodotti.length} {prodotti.length === 1 ? 'prodotto registrato' : 'prodotti registrati'}
+              {' — '}
+              <strong style={{ color: '#2e7d32' }}>{prodottiInVetrina} in vetrina</strong>
             </p>
           </div>
-          <button onClick={handleNuovo} style={buttonStyle}>
-            Nuovo prodotto
-          </button>
+          <button onClick={handleNuovo} style={buttonStyle}>Nuovo prodotto</button>
+        </div>
+
+        {/* BOX LINK VETRINA */}
+        <div style={{ padding: '1.2rem', background: '#f8f8f8', border: '1px solid #e0e0e0', borderRadius: '4px', marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+          <div>
+            <p style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555', margin: '0 0 0.3rem 0', fontWeight: '500' }}>Link pubblico della vetrina</p>
+            <p style={{ fontFamily: 'monospace', fontSize: '0.9rem', color: '#111', margin: 0 }}>https://sofa-crm.pages.dev/vetrina</p>
+          </div>
+          <button onClick={handleCopiaLinkVetrina} style={buttonSecondaryStyle}>Copia link</button>
         </div>
 
         {prodotti.length === 0 ? (
@@ -164,6 +197,7 @@ function Products() {
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
+                  <th style={{ padding: '0.8rem', textAlign: 'center', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Vetrina</th>
                   <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Codice</th>
                   <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Nome</th>
                   <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Tessuti</th>
@@ -174,6 +208,15 @@ function Products() {
               <tbody>
                 {prodotti.map(p => (
                   <tr key={p.id} style={{ borderBottom: '1px solid #eee' }}>
+                    <td style={{ padding: '0.8rem', textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={p.visibileVetrina || false}
+                        onChange={() => handleToggleVetrina(p.id)}
+                        style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#111' }}
+                        title={p.visibileVetrina ? 'Visibile in vetrina' : 'Non visibile in vetrina'}
+                      />
+                    </td>
                     <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace', color: '#555' }}>{p.id}</td>
                     <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nome}</td>
                     <td style={{ padding: '0.8rem', fontSize: '0.85rem', color: '#666' }}>{p.tessuti || '-'}</td>
@@ -263,6 +306,25 @@ function Products() {
             </div>
           )}
         </div>
+
+        {/* SPUNTA VISIBILE IN VETRINA */}
+        <div style={{ gridColumn: '1 / -1', padding: '1.2rem', background: '#f8f8f8', border: '1px solid #e0e0e0', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '1rem' }}>
+          <input
+            type="checkbox"
+            name="visibileVetrina"
+            checked={form.visibileVetrina || false}
+            onChange={handleChange}
+            style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#111' }}
+          />
+          <div>
+            <label style={{ fontSize: '0.95rem', color: '#111', fontWeight: '500', cursor: 'pointer', margin: 0 }}>
+              Mostra questo prodotto nella vetrina pubblica
+            </label>
+            <p style={{ fontSize: '0.8rem', color: '#666', margin: '0.3rem 0 0 0' }}>
+              Se attivo, il prodotto sara visibile ai clienti al link: https://sofa-crm.pages.dev/vetrina
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* INVIO WHATSAPP */}
@@ -286,9 +348,8 @@ function Products() {
         </button>
       </div>
 
-      {/* MESSAGGIO E PULSANTI */}
       {messaggioSalvataggio && (
-        <div style={{ padding: '0.8rem', background: messaggioSalvataggio.includes('correttamente') ? '#e8f5e9' : '#ffebee', color: messaggioSalvataggio.includes('correttamente') ? '#2e7d32' : '#c62828', borderRadius: '4px', marginBottom: '1rem', fontSize: '0.9rem' }}>
+        <div style={{ padding: '0.8rem', background: messaggioSalvataggio.includes('correttamente') || messaggioSalvataggio.includes('copiato') ? '#e8f5e9' : '#ffebee', color: messaggioSalvataggio.includes('correttamente') || messaggioSalvataggio.includes('copiato') ? '#2e7d32' : '#c62828', borderRadius: '4px', marginBottom: '1rem', fontSize: '0.9rem' }}>
           {messaggioSalvataggio}
         </div>
       )}
