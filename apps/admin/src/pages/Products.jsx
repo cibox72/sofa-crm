@@ -1,261 +1,334 @@
 import React, { useState, useEffect } from 'react';
 
-const API_BASE = '/api/admin';
-const AUTH_HEADERS = {
-  'Authorization': 'Basic ' + btoa('admin:AcquA')
-};
-
-export default function Products() {
-  const [products, setProducts] = useState([]);
-  const [showForm, setShowForm] = useState(false);
-  const [editingProduct, setEditingProduct] = useState(null);
-  const [formData, setFormData] = useState({
-    name: '', description: '', dimensions: '', accessories: '', colors: '', price: '', is_published: 0
-  });
-  const [images, setImages] = useState([]);
-  const [loading, setLoading] = useState(true);
+function Products() {
+  const [prodotti, setProdotti] = useState([]);
+  const [modalita, setModalita] = useState('lista');
+  const [prodottoCorrente, setProdottoCorrente] = useState(null);
+  const [guidaAperta, setGuidaAperta] = useState(false);
+  const [messaggioSalvataggio, setMessaggioSalvataggio] = useState('');
+  const [numeroWhatsApp, setNumeroWhatsApp] = useState('');
+  const [nomeCliente, setNomeCliente] = useState('');
 
   useEffect(() => {
-    fetchProducts();
+    const salvati = localStorage.getItem('prodotti_catalogo');
+    if (salvati) {
+      setProdotti(JSON.parse(salvati));
+    }
   }, []);
 
-  const fetchProducts = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_BASE}/products`, { headers: AUTH_HEADERS });
-      if (res.ok) setProducts(await res.json());
-    } catch (err) {
-      console.error('Errore caricamento prodotti:', err);
-    } finally {
-      setLoading(false);
-    }
+  const formVuoto = {
+    id: '',
+    nome: '',
+    descrizione: '',
+    tessuti: '',
+    colori: '',
+    misure: '',
+    immagini: '',
+    prezzo: ''
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const url = editingProduct 
-      ? `${API_BASE}/products/${editingProduct.id}`
-      : `${API_BASE}/products`;
-    const method = editingProduct ? 'PUT' : 'POST';
-    
-    try {
-      const res = await fetch(url, {
-        method,
-        headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...formData, price: parseFloat(formData.price) })
-      });
-      
-      if (res.ok) {
-        setShowForm(false);
-        setEditingProduct(null);
-        resetForm();
-        fetchProducts();
-      }
-    } catch (err) {
-      console.error('Errore salvataggio:', err);
-    }
+  const [form, setForm] = useState(formVuoto);
+
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+    setMessaggioSalvataggio('');
   };
 
-  const handleEdit = async (product) => {
-    setEditingProduct(product);
-    setFormData({
-      name: product.name, description: product.description || '', 
-      dimensions: product.dimensions || '', accessories: product.accessories || '', 
-      colors: product.colors || '', price: product.price, is_published: product.is_published
-    });
-    
-    // Carica le immagini se esistono
-    if (product.id) {
-      const res = await fetch(`${API_BASE}/products/${product.id}`, { headers: AUTH_HEADERS });
-      if (res.ok) {
-        const data = await res.json();
-        setImages(data.images || []);
-      }
-    }
-    setShowForm(true);
+  const handleNuovo = () => {
+    setForm({ ...formVuoto, id: 'DIV-' + Date.now().toString().slice(-6) });
+    setProdottoCorrente(null);
+    setModalita('form');
+    setNumeroWhatsApp('');
+    setNomeCliente('');
   };
 
-  const handleImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file || !editingProduct) return;
-
-    const formDataImg = new FormData();
-    formDataImg.append('image', file);
-    formDataImg.append('position', images.length);
-    formDataImg.append('is_primary', images.length === 0 ? 'true' : 'false');
-
-    try {
-      const res = await fetch(`${API_BASE}/products/${editingProduct.id}/images`, {
-        method: 'POST',
-        headers: { 'Authorization': AUTH_HEADERS.Authorization },
-        body: formDataImg
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setImages([...images, { image_url: data.key, position: images.length, is_primary: images.length === 0 }]);
-      }
-    } catch (err) {
-      console.error('Errore upload immagine:', err);
-    }
+  const handleModifica = (prodotto) => {
+    setForm(prodotto);
+    setProdottoCorrente(prodotto.id);
+    setModalita('form');
+    setNumeroWhatsApp('');
+    setNomeCliente('');
   };
 
-  const handleDeleteImage = async (imageId) => {
-    try {
-      const res = await fetch(`${API_BASE}/products/${editingProduct.id}/images/${imageId}`, {
-        method: 'DELETE',
-        headers: AUTH_HEADERS
-      });
-      if (res.ok) setImages(images.filter(img => img.id !== imageId));
-    } catch (err) {
-      console.error('Errore eliminazione immagine:', err);
-    }
-  };
-
-  const togglePublish = async (product) => {
-    try {
-      await fetch(`${API_BASE}/products/${product.id}`, {
-        method: 'PUT',
-        headers: { ...AUTH_HEADERS, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...product, is_published: product.is_published ? 0 : 1 })
-      });
-      fetchProducts();
-    } catch (err) {
-      console.error('Errore aggiornamento stato:', err);
-    }
-  };
-
-  const handleDelete = async (id) => {
+  const handleElimina = (id) => {
     if (window.confirm('Eliminare questo prodotto?')) {
-      try {
-        await fetch(`${API_BASE}/products/${id}`, { method: 'DELETE', headers: AUTH_HEADERS });
-        fetchProducts();
-      } catch (err) {
-        console.error('Errore eliminazione:', err);
-      }
+      const aggiornati = prodotti.filter(p => p.id !== id);
+      setProdotti(aggiornati);
+      localStorage.setItem('prodotti_catalogo', JSON.stringify(aggiornati));
     }
   };
 
-  const resetForm = () => {
-    setFormData({ name: '', description: '', dimensions: '', accessories: '', colors: '', price: '', is_published: 0 });
-    setImages([]);
+  const handleSalva = () => {
+    if (!form.nome.trim()) {
+      setMessaggioSalvataggio('Inserire almeno il nome del prodotto');
+      return;
+    }
+
+    let aggiornati;
+    if (prodottoCorrente) {
+      aggiornati = prodotti.map(p => p.id === form.id ? form : p);
+    } else {
+      aggiornati = [...prodotti, form];
+    }
+
+    setProdotti(aggiornati);
+    localStorage.setItem('prodotti_catalogo', JSON.stringify(aggiornati));
+    setMessaggioSalvataggio('Prodotto salvato correttamente');
+    setTimeout(() => {
+      setModalita('lista');
+      setMessaggioSalvataggio('');
+    }, 1500);
   };
 
-  if (loading) return <div style={{ textAlign: 'center', padding: '3rem' }}>Caricamento...</div>;
+  const handleInviaWhatsApp = () => {
+    if (!numeroWhatsApp.trim()) {
+      setMessaggioSalvataggio('Inserire il numero di telefono');
+      return;
+    }
 
+    const negozio = JSON.parse(localStorage.getItem('negozio_dati') || '{}');
+    const nomeNegozio = negozio.nomeAzienda || 'Il nostro negozio';
+    const urlVetrina = window.location.origin + '/vetrina';
+
+    const messaggio = `Gentile Cliente${nomeCliente ? ' ' + nomeCliente : ''},\n\n` +
+      `come concordato Le invio il link al nostro catalogo divani.\n` +
+      `Potra visionare modelli, misure e disponibilita dei tessuti.\n\n` +
+      `${urlVetrina}\n\n` +
+      `Resto a disposizione per qualsiasi informazione.\n\n` +
+      `Cordiali saluti,\n${nomeNegozio}`;
+
+    const numeroPulito = numeroWhatsApp.replace(/[^0-9]/g, '');
+    const url = `https://wa.me/${numeroPulito}?text=${encodeURIComponent(messaggio)}`;
+    window.open(url, '_blank');
+  };
+
+  const inputStyle = {
+    width: '100%',
+    padding: '0.7rem',
+    border: '1px solid #e0e0e0',
+    borderRadius: '4px',
+    fontSize: '0.9rem',
+    fontFamily: 'inherit',
+    boxSizing: 'border-box',
+    background: '#fff'
+  };
+
+  const labelStyle = {
+    display: 'block',
+    fontSize: '0.75rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    color: '#555',
+    marginBottom: '0.4rem',
+    fontWeight: '500'
+  };
+
+  const buttonStyle = {
+    padding: '0.7rem 1.5rem',
+    background: '#111',
+    color: '#fff',
+    border: 'none',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    fontSize: '0.8rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    marginRight: '0.5rem'
+  };
+
+  const buttonSecondaryStyle = {
+    ...buttonStyle,
+    background: '#fff',
+    color: '#111',
+    border: '1px solid #111'
+  };
+
+  // VISTA LISTA
+  if (modalita === 'lista') {
+    return (
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+          <div>
+            <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Catalogo Prodotti</h2>
+            <p style={{ color: '#666', fontSize: '0.9rem' }}>
+              {prodotti.length} {prodotti.length === 1 ? 'prodotto registrato' : 'prodotti registrati'}
+            </p>
+          </div>
+          <button onClick={handleNuovo} style={buttonStyle}>
+            Nuovo prodotto
+          </button>
+        </div>
+
+        {prodotti.length === 0 ? (
+          <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
+            Nessun prodotto nel catalogo. Clicca "Nuovo prodotto" per iniziare.
+          </div>
+        ) : (
+          <div style={{ border: '1px solid #e5e5e5' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Codice</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Nome</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Tessuti</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Colori</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
+                </tr>
+              </thead>
+              <tbody>
+                {prodotti.map(p => (
+                  <tr key={p.id} style={{ borderBottom: '1px solid #eee' }}>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace', color: '#555' }}>{p.id}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nome}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', color: '#666' }}>{p.tessuti || '-'}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', color: '#666' }}>{p.colori || '-'}</td>
+                    <td style={{ padding: '0.8rem', textAlign: 'right' }}>
+                      <button onClick={() => handleModifica(p)} style={{ ...buttonSecondaryStyle, padding: '0.4rem 0.8rem', fontSize: '0.75rem' }}>Modifica</button>
+                      <button onClick={() => handleElimina(p.id)} style={{ ...buttonSecondaryStyle, padding: '0.4rem 0.8rem', fontSize: '0.75rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // VISTA FORM
   return (
-    <div>
+    <div style={{ maxWidth: '900px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-        <h2>Catalogo Prodotti</h2>
-        <button onClick={() => { setShowForm(true); resetForm(); setEditingProduct(null); }}>
-          + Nuovo Prodotto
+        <div>
+          <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>
+            {prodottoCorrente ? 'Modifica prodotto' : 'Nuovo prodotto'}
+          </h2>
+          <p style={{ color: '#666', fontSize: '0.9rem' }}>
+            Codice: <strong style={{ fontFamily: 'monospace' }}>{form.id}</strong>
+          </p>
+        </div>
+        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>
+          Torna alla lista
         </button>
       </div>
 
-      {showForm && (
-        <div style={{ background: 'var(--bg-secondary)', padding: '2rem', marginBottom: '2rem', border: '1px solid var(--border-color)' }}>
-          <h3 style={{ marginBottom: '1.5rem' }}>{editingProduct ? 'Modifica Prodotto' : 'Nuovo Prodotto'}</h3>
-          <form onSubmit={handleSubmit}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div className="form-group">
-                <label>Nome Prodotto *</label>
-                <input type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} required />
-              </div>
-              <div className="form-group">
-                <label>Prezzo (EUR) *</label>
-                <input type="number" step="0.01" value={formData.price} onChange={e => setFormData({...formData, price: e.target.value})} required />
-              </div>
-              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                <label>Descrizione</label>
-                <textarea value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} rows="2" />
-              </div>
-              <div className="form-group">
-                <label>Misure (es. 200x90x85 cm)</label>
-                <input type="text" value={formData.dimensions} onChange={e => setFormData({...formData, dimensions: e.target.value})} />
-              </div>
-              <div className="form-group">
-                <label>Colori (separati da virgola)</label>
-                <input type="text" value={formData.colors} onChange={e => setFormData({...formData, colors: e.target.value})} />
-              </div>
-              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                <label>Accessori (separati da virgola)</label>
-                <input type="text" value={formData.accessories} onChange={e => setFormData({...formData, accessories: e.target.value})} />
-              </div>
-              <div className="form-group" style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <input 
-                  type="checkbox" 
-                  id="is_published" 
-                  checked={formData.is_published === 1} 
-                  onChange={e => setFormData({...formData, is_published: e.target.checked ? 1 : 0})} 
-                  style={{ width: 'auto' }}
-                />
-                <label htmlFor="is_published" style={{ marginBottom: 0 }}>Pubblica nel negozio online</label>
-              </div>
-            </div>
+      {/* GUIDA CARICAMENTO FOTO */}
+      <div style={{ marginBottom: '2rem', border: '1px solid #e0e0e0', borderRadius: '4px', overflow: 'hidden' }}>
+        <button
+          onClick={() => setGuidaAperta(!guidaAperta)}
+          style={{
+            width: '100%',
+            padding: '1rem 1.2rem',
+            background: '#f8f8f8',
+            border: 'none',
+            cursor: 'pointer',
+            textAlign: 'left',
+            fontSize: '0.85rem',
+            fontWeight: '500',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center'
+          }}
+        >
+          <span>Guida al caricamento delle immagini</span>
+          <span style={{ fontSize: '1.2rem' }}>{guidaAperta ? '−' : '+'}</span>
+        </button>
+        {guidaAperta && (
+          <div style={{ padding: '1.5rem', background: '#fff', borderTop: '1px solid #e0e0e0' }}>
+            <h4 style={{ marginBottom: '1rem', fontSize: '0.95rem' }}>Come caricare le foto dei prodotti</h4>
+            <ol style={{ paddingLeft: '1.5rem', lineHeight: '1.8', fontSize: '0.9rem', color: '#333' }}>
+              <li>Apri il sito <a href="https://imgbb.com" target="_blank" rel="noopener noreferrer" style={{ color: '#111', fontWeight: '500' }}>imgbb.com</a> in una nuova scheda</li>
+              <li>Clicca su "Start uploading" o trascina le foto nella pagina</li>
+              <li>Seleziona le foto del divano (consigliato: fronte, lato, dettaglio tessuto, retro)</li>
+              <li>Attendi il caricamento (pochi secondi)</li>
+              <li>Clicca su "Get share links" e copia il link diretto di ogni immagine (quello che finisce con .jpg o .png)</li>
+              <li>Torna qui e incolla ogni URL in una riga separata nel campo "URL immagini" qui sotto</li>
+            </ol>
+            <p style={{ fontSize: '0.85rem', color: '#666', marginTop: '1rem', fontStyle: 'italic' }}>
+              Nota: il servizio e gratuito e non richiede registrazione. Le immagini restano online indefinitely.
+            </p>
+          </div>
+        )}
+      </div>
 
-            {editingProduct && (
-              <div style={{ marginTop: '2rem', borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem' }}>
-                <label style={{ marginBottom: '1rem', display: 'block' }}>Immagini del prodotto</label>
-                <input type="file" accept="image/*" onChange={handleImageUpload} style={{ marginBottom: '1rem' }} />
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '1rem' }}>
-                  {images.map(img => (
-                    <div key={img.id} style={{ position: 'relative', border: '1px solid var(--border-color)' }}>
-                      <img src={img.image_url} alt="" className="img-contain" style={{ height: '150px' }} />
-                      <button 
-                        type="button" 
-                        onClick={() => handleDeleteImage(img.id)}
-                        style={{ position: 'absolute', top: '5px', right: '5px', padding: '0.25rem 0.5rem', fontSize: '0.7rem', background: '#d32f2f', border: 'none' }}
-                      >
-                        X
-                      </button>
-                      {img.is_primary === 1 && <span style={{ position: 'absolute', bottom: '5px', left: '5px', background: '#111', color: '#fff', padding: '2px 6px', fontSize: '0.7rem' }}>Principale</span>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
-              <button type="submit">{editingProduct ? 'Aggiorna' : 'Salva'}</button>
-              <button type="button" className="secondary" onClick={() => setShowForm(false)}>Annulla</button>
+      {/* FORM PRODOTTO */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
+        <div>
+          <label style={labelStyle}>Nome prodotto *</label>
+          <input type="text" name="nome" value={form.nome} onChange={handleChange} placeholder="Es. Divano Milano 001" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Prezzo (opzionale)</label>
+          <input type="text" name="prezzo" value={form.prezzo} onChange={handleChange} placeholder="Es. 2.450,00" style={inputStyle} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Descrizione</label>
+          <textarea name="descrizione" value={form.descrizione} onChange={handleChange} rows="4" placeholder="Descrizione del prodotto..." style={{ ...inputStyle, resize: 'vertical' }} />
+        </div>
+        <div>
+          <label style={labelStyle}>Tessuti disponibili</label>
+          <input type="text" name="tessuti" value={form.tessuti} onChange={handleChange} placeholder="Es. Lino, Velluto, Cotone" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Colori disponibili</label>
+          <input type="text" name="colori" value={form.colori} onChange={handleChange} placeholder="Es. Grigio, Beige, Blu" style={inputStyle} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Misure</label>
+          <input type="text" name="misure" value={form.misure} onChange={handleChange} placeholder="Es. L 220 x P 90 x H 85 cm" style={inputStyle} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>URL immagini (uno per riga)</label>
+          <textarea name="immagini" value={form.immagini} onChange={handleChange} rows="4" placeholder={"https://i.ibb.co/xxx/foto1.jpg\nhttps://i.ibb.co/yyy/foto2.jpg"} style={{ ...inputStyle, resize: 'vertical', fontFamily: 'monospace', fontSize: '0.85rem' }} />
+          {form.immagini && (
+            <div style={{ marginTop: '0.8rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {form.immagini.split('\n').filter(u => u.trim()).map((url, i) => (
+                <img key={i} src={url.trim()} alt={`Anteprima ${i + 1}`} style={{ width: '80px', height: '80px', objectFit: 'cover', border: '1px solid #e0e0e0', borderRadius: '4px' }} onError={(e) => { e.target.style.display = 'none'; }} />
+              ))}
             </div>
-          </form>
+          )}
+        </div>
+      </div>
+
+      {/* INVIO WHATSAPP */}
+      <div style={{ padding: '1.5rem', background: '#f8f8f8', border: '1px solid #e0e0e0', borderRadius: '4px', marginBottom: '1.5rem' }}>
+        <h4 style={{ marginBottom: '1rem', fontSize: '0.95rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Invio catalogo al cliente</h4>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+          <div>
+            <label style={labelStyle}>Nome cliente (opzionale)</label>
+            <input type="text" value={nomeCliente} onChange={(e) => setNomeCliente(e.target.value)} placeholder="Es. Mario Rossi" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Numero WhatsApp *</label>
+            <input type="text" value={numeroWhatsApp} onChange={(e) => setNumeroWhatsApp(e.target.value)} placeholder="Es. 393331234567" style={inputStyle} />
+          </div>
+        </div>
+        <p style={{ fontSize: '0.8rem', color: '#666', marginBottom: '1rem' }}>
+          Verra aperto WhatsApp con un messaggio di cortesia contenente il link alla vetrina del catalogo.
+        </p>
+        <button onClick={handleInviaWhatsApp} style={buttonSecondaryStyle}>
+          Invia via WhatsApp
+        </button>
+      </div>
+
+      {/* MESSAGGIO E PULSANTI */}
+      {messaggioSalvataggio && (
+        <div style={{ padding: '0.8rem', background: messaggioSalvataggio.includes('correttamente') ? '#e8f5e9' : '#ffebee', color: messaggioSalvataggio.includes('correttamente') ? '#2e7d32' : '#c62828', borderRadius: '4px', marginBottom: '1rem', fontSize: '0.9rem' }}>
+          {messaggioSalvataggio}
         </div>
       )}
 
-      {products.length === 0 ? (
-        <p style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>Nessun prodotto nel catalogo.</p>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '2rem' }}>
-          {products.map(p => (
-            <div key={p.id} style={{ border: '1px solid var(--border-color)', padding: '1rem' }}>
-              <div style={{ height: '200px', background: 'var(--bg-secondary)', marginBottom: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Anteprima immagine</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
-                <h3 style={{ margin: 0, fontSize: '1.2rem' }}>{p.name}</h3>
-                <span style={{ 
-                  background: p.is_published ? '#111' : '#e5e5e5', 
-                  color: p.is_published ? '#fff' : '#555', 
-                  padding: '0.25rem 0.5rem', 
-                  fontSize: '0.7rem', 
-                  textTransform: 'uppercase' 
-                }}>
-                  {p.is_published ? 'Pubblicato' : 'Bozza'}
-                </span>
-              </div>
-              <p style={{ fontSize: '1.5rem', fontWeight: '600', margin: '0.5rem 0' }}>€ {p.price.toFixed(2)}</p>
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>{p.dimensions}</p>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <button className="secondary" onClick={() => handleEdit(p)} style={{ flex: 1, padding: '0.5rem' }}>Modifica</button>
-                <button className="secondary" onClick={() => togglePublish(p)} style={{ flex: 1, padding: '0.5rem' }}>
-                  {p.is_published ? 'Nascondi' : 'Pubblica'}
-                </button>
-                <button className="secondary" onClick={() => handleDelete(p.id)} style={{ padding: '0.5rem', color: '#d32f2f', borderColor: '#d32f2f' }}>Elimina</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <button onClick={handleSalva} style={buttonStyle}>
+          Salva prodotto
+        </button>
+        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>
+          Annulla
+        </button>
+      </div>
     </div>
   );
 }
+
+export default Products;
