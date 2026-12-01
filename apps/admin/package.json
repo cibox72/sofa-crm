@@ -1,23 +1,36 @@
 {
-  "name": "sofa-admin",
-  "private": true,
+  "name": "sofa-crm",
   "version": "1.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "build": "cd apps/admin && npm install && npm run build",
+    "dev:api": "wrangler dev packages/api/src/index.js",
+    "deploy:api": "wrangler deploy",
+    "db:migrate": "wrangler d1 execute sofa-crm-db --local --file=./packages/db/migrations/0001_init.sql",
+    "db:migrate:remote": "wrangler d1 execute sofa-crm-db --remote --file=./packages/db/migrations/0001_init.sql",
+    "db:backup": "wrangler d1 export sofa-crm-db --remote --output=./backups/sofa-crm-$(date +%Y%m%d-%H%M).sql",
+    "db:restore": "wrangler d1 execute sofa-crm-db --remote --file=./backups/latest.sql",
+    "dev:admin": "npm run dev --prefix apps/admin",
+    "dev:shop": "npm run dev --prefix apps/shop",
+    "build:admin": "npm run build --prefix apps/admin",
+    "build:shop": "npm run build --prefix apps/shop"
   },
   "dependencies": {
+    "hono": "^4.6.0",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.27.0",
     "jspdf": "^2.5.2",
-    "jspdf-autotable": "^3.8.4",
-    "qrcode": "^1.5.4"
+    "jspdf-autotable": "^3.8.4"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.3",
-    "vite": "^5.4.0"
+    "wrangler": "^3.99.0",
+    "vite": "^5.4.0",
+    "@vitejs/plugin-react": "^4.3.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }
