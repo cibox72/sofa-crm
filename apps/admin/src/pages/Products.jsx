@@ -1,29 +1,18 @@
 import React, { useState, useEffect } from 'react';
 
-const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
-
 function Products() {
   const [prodotti, setProdotti] = useState([]);
   const [modalita, setModalita] = useState('lista');
   const [prodottoCorrente, setProdottoCorrente] = useState(null);
-  const [guidaAperta, setGuidaAperta] = useState(false);
   const [messaggioSalvataggio, setMessaggioSalvataggio] = useState('');
   const [numeroWhatsApp, setNumeroWhatsApp] = useState('');
   const [nomeCliente, setNomeCliente] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetch(`${API_URL}/api/prodotti`)
-      .then(res => res.json())
-      .then(data => {
-        setProdotti(data || []);
-        setLoading(false);
-      })
-      .catch(err => {
-        setMessaggioSalvataggio('Errore nel caricamento: ' + err.message);
-        setLoading(false);
-      });
+    const salvati = localStorage.getItem('prodotti_catalogo');
+    if (salvati) {
+      setProdotti(JSON.parse(salvati));
+    }
   }, []);
 
   const formVuoto = {
@@ -62,18 +51,9 @@ function Products() {
 
   const handleElimina = (id) => {
     if (window.confirm('Eliminare questo prodotto?')) {
-      setSaving(true);
-      fetch(`${API_URL}/api/prodotti/${id}`, { method: 'DELETE' })
-        .then(res => res.json())
-        .then(() => {
-          const aggiornati = prodotti.filter(p => p.id !== id);
-          setProdotti(aggiornati);
-          setSaving(false);
-        })
-        .catch(err => {
-          setMessaggioSalvataggio('Errore: ' + err.message);
-          setSaving(false);
-        });
+      const aggiornati = prodotti.filter(p => p.id !== id);
+      setProdotti(aggiornati);
+      localStorage.setItem('prodotti_catalogo', JSON.stringify(aggiornati));
     }
   };
 
@@ -83,40 +63,20 @@ function Products() {
       return;
     }
 
-    setSaving(true);
-    const method = prodottoCorrente ? 'PUT' : 'POST';
-    const url = prodottoCorrente
-      ? `${API_URL}/api/prodotti/${form.id}`
-      : `${API_URL}/api/prodotti`;
+    let aggiornati;
+    if (prodottoCorrente) {
+      aggiornati = prodotti.map(p => p.id === form.id ? form : p);
+    } else {
+      aggiornati = [...prodotti, form];
+    }
 
-    fetch(url, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form)
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (data.ok) {
-          fetch(`${API_URL}/api/prodotti`)
-            .then(res => res.json())
-            .then(data => {
-              setProdotti(data || []);
-              setMessaggioSalvataggio('Prodotto salvato correttamente');
-              setSaving(false);
-              setTimeout(() => {
-                setModalita('lista');
-                setMessaggioSalvataggio('');
-              }, 1500);
-            });
-        } else {
-          setMessaggioSalvataggio('Errore nel salvataggio');
-          setSaving(false);
-        }
-      })
-      .catch(err => {
-        setMessaggioSalvataggio('Errore: ' + err.message);
-        setSaving(false);
-      });
+    setProdotti(aggiornati);
+    localStorage.setItem('prodotti_catalogo', JSON.stringify(aggiornati));
+    setMessaggioSalvataggio('Prodotto salvato correttamente');
+    setTimeout(() => {
+      setModalita('lista');
+      setMessaggioSalvataggio('');
+    }, 1500);
   };
 
   const handleInviaWhatsApp = () => {
@@ -179,10 +139,6 @@ function Products() {
     color: '#111',
     border: '1px solid #111'
   };
-
-  if (loading) {
-    return <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>Caricamento prodotti...</div>;
-  }
 
   if (modalita === 'lista') {
     return (
@@ -252,44 +208,25 @@ function Products() {
         </button>
       </div>
 
-      <div style={{ marginBottom: '2rem', border: '1px solid #e0e0e0', borderRadius: '4px', overflow: 'hidden' }}>
-        <button
-          onClick={() => setGuidaAperta(!guidaAperta)}
-          style={{
-            width: '100%',
-            padding: '1rem 1.2rem',
-            background: '#f8f8f8',
-            border: 'none',
-            cursor: 'pointer',
-            textAlign: 'left',
-            fontSize: '0.85rem',
-            fontWeight: '500',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center'
-          }}
-        >
-          <span>Guida al caricamento delle immagini</span>
-          <span style={{ fontSize: '1.2rem' }}>{guidaAperta ? '−' : '+'}</span>
-        </button>
-        {guidaAperta && (
-          <div style={{ padding: '1.5rem', background: '#fff', borderTop: '1px solid #e0e0e0' }}>
-            <h4 style={{ marginBottom: '1rem', fontSize: '0.95rem' }}>Come caricare le foto dei prodotti</h4>
-            <ol style={{ paddingLeft: '1.5rem', lineHeight: '1.8', fontSize: '0.9rem', color: '#333' }}>
-              <li>Apri il sito <a href="https://imgbb.com" target="_blank" rel="noopener noreferrer" style={{ color: '#111', fontWeight: '500' }}>imgbb.com</a> in una nuova scheda</li>
-              <li>Clicca su "Start uploading" o trascina le foto nella pagina</li>
-              <li>Seleziona le foto del divano (consigliato: fronte, lato, dettaglio tessuto, retro)</li>
-              <li>Attendi il caricamento (pochi secondi)</li>
-              <li>Clicca su "Get share links" e copia il link diretto di ogni immagine (quello che finisce con .jpg o .png)</li>
-              <li>Torna qui e incolla ogni URL in una riga separata nel campo "URL immagini" qui sotto</li>
-            </ol>
-            <p style={{ fontSize: '0.85rem', color: '#666', marginTop: '1rem', fontStyle: 'italic' }}>
-              Nota: il servizio e gratuito e non richiede registrazione. Le immagini restano online indefinitely.
-            </p>
-          </div>
-        )}
+      {/* GUIDA CARICAMENTO FOTO - SEMPRE VISIBILE */}
+      <div style={{ marginBottom: '2rem', padding: '1.5rem', background: '#fafafa', border: '1px solid #e0e0e0', borderRadius: '4px' }}>
+        <h4 style={{ marginBottom: '1rem', fontSize: '1rem', color: '#111', fontWeight: '600' }}>
+          Guida al caricamento delle immagini
+        </h4>
+        <ol style={{ paddingLeft: '1.5rem', lineHeight: '1.9', fontSize: '0.9rem', color: '#333', margin: 0 }}>
+          <li>Apri il sito <a href="https://imgbb.com" target="_blank" rel="noopener noreferrer" style={{ color: '#111', fontWeight: '500', textDecoration: 'underline' }}>imgbb.com</a> in una nuova scheda</li>
+          <li>Clicca su "Start uploading" o trascina le foto nella pagina</li>
+          <li>Seleziona le foto del divano (consigliato: fronte, lato, dettaglio tessuto, retro)</li>
+          <li>Attendi il caricamento (pochi secondi)</li>
+          <li>Clicca su "Get share links" e copia il link diretto di ogni immagine (quello che finisce con .jpg o .png)</li>
+          <li>Torna qui e incolla ogni URL in una riga separata nel campo "URL immagini" qui sotto</li>
+        </ol>
+        <p style={{ fontSize: '0.85rem', color: '#666', marginTop: '1rem', marginBottom: 0, fontStyle: 'italic' }}>
+          Nota: il servizio e gratuito e non richiede registrazione. Le immagini restano online a tempo indeterminato.
+        </p>
       </div>
 
+      {/* FORM PRODOTTO */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
         <div>
           <label style={labelStyle}>Nome prodotto *</label>
@@ -328,6 +265,7 @@ function Products() {
         </div>
       </div>
 
+      {/* INVIO WHATSAPP */}
       <div style={{ padding: '1.5rem', background: '#f8f8f8', border: '1px solid #e0e0e0', borderRadius: '4px', marginBottom: '1.5rem' }}>
         <h4 style={{ marginBottom: '1rem', fontSize: '0.95rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Invio catalogo al cliente</h4>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
@@ -348,6 +286,7 @@ function Products() {
         </button>
       </div>
 
+      {/* MESSAGGIO E PULSANTI */}
       {messaggioSalvataggio && (
         <div style={{ padding: '0.8rem', background: messaggioSalvataggio.includes('correttamente') ? '#e8f5e9' : '#ffebee', color: messaggioSalvataggio.includes('correttamente') ? '#2e7d32' : '#c62828', borderRadius: '4px', marginBottom: '1rem', fontSize: '0.9rem' }}>
           {messaggioSalvataggio}
@@ -355,8 +294,8 @@ function Products() {
       )}
 
       <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <button onClick={handleSalva} style={buttonStyle} disabled={saving}>
-          {saving ? 'Salvataggio...' : 'Salva prodotto'}
+        <button onClick={handleSalva} style={buttonStyle}>
+          Salva prodotto
         </button>
         <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>
           Annulla
