@@ -54,9 +54,9 @@ function Login({ onLogin }) {
     <div className="login-container">
       <div className="login-box">
         <img 
-          src="/logo.png" 
+          src="/logo.jpg" 
           alt="Logo Azienda" 
-          style={{ maxWidth: '150px', margin: '0 auto 2rem auto', display: 'block' }}
+          style={{ maxWidth: '180px', margin: '0 auto 2.5rem auto', display: 'block' }}
           onError={(e) => { e.target.style.display = 'none'; }}
         />
         <h1>SofaCRM</h1>
