@@ -87,7 +87,7 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
   const [cronologia, setCronologia] = useState(['dashboard']);
   const [indiceCronologia, setIndiceCronologia] = useState(0);
 
-  // MENU LATERALE - ORDINE RICHIESTO
+  // ORDINE ESATTO RICHIESTO: Impostazioni, Agenda, Clienti, Preventivi, Contratti, Prodotti, Vetrina, Backup
   const menuItems = [
     { id: 'settings', label: 'Impostazioni' },
     { id: 'agenda', label: 'Agenda' },
@@ -99,13 +99,9 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
     { id: 'backup', label: 'Backup e ripristino' }
   ];
 
-  const handleVetrinaClick = () => {
-    window.open('/vetrina', '_blank');
-  };
-
   const vaiAllaPagina = (paginaId) => {
     if (paginaId === 'vetrina') {
-      handleVetrinaClick();
+      window.open('/vetrina', '_blank');
       return;
     }
     if (paginaId === 'backup') {
@@ -207,7 +203,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
       case 'quotes': return <Quotes />;
       case 'contracts': return <Contracts />;
       case 'products': return <Products />;
-      case 'vetrina': return <div style={{padding: '2rem'}}><h2>Vetrina</h2><p>La vetrina pubblica e accessibile all'URL: <a href="/vetrina" target="_blank" style={{color: '#111'}}>/vetrina</a></p></div>;
       case 'backup': return <BackupRestorePanel onBackup={handleBackup} onRestore={handleRestore} />;
       default: return <Dashboard vaiAllaPagina={vaiAllaPagina} />;
     }
@@ -215,7 +210,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      {/* HEADER CON PULSANTI NAVIGAZIONE */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.8rem 2rem', borderBottom: '1px solid #e5e5e5', background: '#fff' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <button
@@ -232,14 +226,12 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
               letterSpacing: '0.08em',
               opacity: indiceCronologia <= 0 ? 0.4 : 1
             }}
-            title="Torna alla pagina precedente"
           >
             Indietro
           </button>
           <button
             onClick={vaiHome}
             style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            title="Torna alla Dashboard"
           >
             Home
           </button>
@@ -257,7 +249,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
               letterSpacing: '0.08em',
               opacity: indiceCronologia >= cronologia.length - 1 ? 0.4 : 1
             }}
-            title="Vai alla pagina successiva"
           >
             Avanti
           </button>
@@ -269,14 +260,12 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
           <button
             onClick={handleBackup}
             style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            title="Backup dati"
           >
             Backup
           </button>
           <button
             onClick={handleRestore}
             style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            title="Ripristina dati"
           >
             Ripristino
           </button>
@@ -289,7 +278,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         </div>
       </header>
 
-      {/* MESSAGGIO BACKUP/RIPRISTINO */}
       {messaggioBackup && (
         <div style={{
           padding: '0.8rem 2rem',
@@ -303,7 +291,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
       )}
 
       <div style={{ display: 'flex', flex: 1 }}>
-        {/* MENU LATERALE - ORDINE RICHIESTO */}
         <aside style={{ width: '220px', borderRight: '1px solid #e5e5e5', padding: '1.5rem 1rem', background: '#f8f8f8' }}>
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             {menuItems.map(item => (
@@ -327,13 +314,11 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
           </nav>
         </aside>
 
-        {/* CONTENUTO PRINCIPALE */}
         <main style={{ flex: 1, padding: '2rem', overflowX: 'auto' }}>
           {renderPage()}
         </main>
       </div>
 
-      {/* MODAL BACKUP */}
       {showBackupModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ background: '#fff', padding: '2rem', width: '90%', maxWidth: '600px', maxHeight: '80vh', overflow: 'auto', borderRadius: '4px' }}>
@@ -361,7 +346,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         </div>
       )}
 
-      {/* MODAL RIPRISTINO */}
       {showRestoreModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ background: '#fff', padding: '2rem', width: '90%', maxWidth: '600px', maxHeight: '80vh', overflow: 'auto', borderRadius: '4px' }}>
@@ -391,7 +375,7 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
 }
 
 function Dashboard({ vaiAllaPagina }) {
-  // ORDINE DASHBOARD: da sinistra a destra come richiesto
+  // ORDINE ESATTO DA SINISTRA A DESTRA: Impostazioni, Agenda, Clienti, Preventivi, Contratti, Prodotti, Vetrina, Backup
   const cards = [
     { id: 'settings', title: 'Impostazioni', desc: 'Dati aziendali' },
     { id: 'agenda', title: 'Agenda', desc: 'Appuntamenti' },
@@ -407,7 +391,7 @@ function Dashboard({ vaiAllaPagina }) {
     <div>
       <h2 style={{ fontFamily: 'serif', marginBottom: '0.5rem' }}>Dashboard</h2>
       <p style={{ color: '#555', marginBottom: '2.5rem' }}>Benvenuto nel gestionale. Seleziona una sezione.</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.5rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1.5rem' }}>
         {cards.map(card => (
           <div
             key={card.id}
