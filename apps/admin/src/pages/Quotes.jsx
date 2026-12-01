@@ -43,6 +43,7 @@ function Quotes() {
     colore: '',
     accessori: '',
     prezzo: '',
+    indirizzoConsegna: '',
     note: '',
     stato: 'bozza'
   };
@@ -64,10 +65,11 @@ function Quotes() {
         nomeCliente: (cliente.nome || '') + ' ' + (cliente.cognome || ''),
         telefonoCliente: cliente.telefono || '',
         emailCliente: cliente.email || '',
-        indirizzoCliente: cliente.indirizzo || ''
+        indirizzoCliente: cliente.indirizzo || '',
+        indirizzoConsegna: [cliente.indirizzo, cliente.cap, cliente.citta, cliente.provincia].filter(Boolean).join(', ')
       });
     } else {
-      setForm({ ...form, clienteId: '', nomeCliente: '', telefonoCliente: '', emailCliente: '', indirizzoCliente: '' });
+      setForm({ ...form, clienteId: '', nomeCliente: '', telefonoCliente: '', emailCliente: '', indirizzoCliente: '', indirizzoConsegna: '' });
     }
   };
 
@@ -160,6 +162,15 @@ function Quotes() {
     }
   };
 
+  const handleApriMaps = () => {
+    if (!form.indirizzoConsegna.trim()) {
+      setMessaggio('Inserire l\'indirizzo di consegna prima di aprire Maps');
+      return;
+    }
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(form.indirizzoConsegna)}`;
+    window.open(url, '_blank');
+  };
+
   const handleStampaPDF = (prev) => {
     const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
     const indirizzo = negozio.indirizzo
@@ -200,6 +211,8 @@ function Quotes() {
           .dettaglio span { font-size: 11pt; }
           .descrizione { margin: 1.5rem 0; padding: 1rem; background: #fafafa; border: 1px solid #eee; }
           .descrizione strong { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: #666; display: block; margin-bottom: 0.5rem; }
+          .consegna-box { margin: 1.5rem 0; padding: 1rem; background: #fff9e6; border: 1px solid #f0c040; border-left: 3px solid #f0a000; }
+          .consegna-box strong { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: #888; display: block; margin-bottom: 0.5rem; }
           .prezzo-box { text-align: right; margin: 2rem 0; padding: 1.5rem; background: #111; color: #fff; }
           .prezzo-box p { margin: 0.2rem 0; font-size: 10pt; }
           .prezzo-box .totale { font-size: 20pt; font-family: 'Georgia', serif; margin-top: 0.5rem; }
@@ -209,7 +222,7 @@ function Quotes() {
           .firma { margin-top: 3rem; display: flex; justify-content: space-between; }
           .firma div { width: 45%; text-align: center; }
           .firma p { font-size: 9pt; color: #666; margin-bottom: 3rem; }
-          .firma .linea { border-top: 1px solid #111; padding-top: 0.3rem; font-size: 8pt; textTransform: uppercase; letter-spacing: 0.1em; }
+          .firma .linea { border-top: 1px solid #111; padding-top: 0.3rem; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.1em; }
           @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
         </style>
       </head>
@@ -276,6 +289,13 @@ function Quotes() {
             <span>${prev.accessori || '-'}</span>
           </div>
         </div>
+
+        ${prev.indirizzoConsegna ? `
+          <div class="consegna-box">
+            <strong>Consegnare a</strong>
+            <p style="margin: 0; font-size: 11pt;">${prev.indirizzoConsegna}</p>
+          </div>
+        ` : ''}
 
         ${prev.note ? `
           <div class="note">
@@ -351,11 +371,9 @@ function Quotes() {
     window.open(`https://wa.me/${numeroPulito}?text=${encodeURIComponent(testo)}`, '_blank');
   };
 
-  // Separazione preventivi attivi e archivio
   const preventiviAttivi = preventivi.filter(p => p.stato === 'bozza' || p.stato === 'inviato');
   const preventiviArchivio = preventivi.filter(p => p.stato === 'accettato' || p.stato === 'convertito');
 
-  // Filtri archivio
   const anniDisponibili = [...new Set(preventiviArchivio.map(p => p.data ? p.data.split('-')[0] : null))].filter(Boolean).sort((a, b) => b.localeCompare(a));
 
   const preventiviArchivioFiltrati = preventiviArchivio.filter(p => {
@@ -409,6 +427,19 @@ function Quotes() {
     border: '1px solid #111'
   };
 
+  const buttonMapsStyle = {
+    padding: '0.7rem 1rem',
+    background: '#fff',
+    color: '#1a73e8',
+    border: '1px solid #1a73e8',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    fontSize: '0.75rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    whiteSpace: 'nowrap'
+  };
+
   const buttonTabStyle = (attivo) => ({
     padding: '0.7rem 1.5rem',
     background: attivo ? '#111' : '#fff',
@@ -428,7 +459,6 @@ function Quotes() {
     convertito: { bg: '#fff3e0', color: '#e65100' }
   };
 
-  // VISTA FORM
   if (modalita === 'form') {
     return (
       <div style={{ maxWidth: '900px' }}>
@@ -526,6 +556,32 @@ function Quotes() {
             <label style={labelStyle}>Accessori</label>
             <input type="text" name="accessori" value={form.accessori} onChange={handleChange} placeholder="Es. Cuscini decorativi, piedi in noce" style={inputStyle} />
           </div>
+
+          {/* SEZIONE CONSEGNARE A + MAPS */}
+          <div style={{ gridColumn: '1 / -1', padding: '1.2rem', background: '#fff9e6', border: '1px solid #f0c040', borderRadius: '4px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.8rem' }}>
+              <label style={{ ...labelStyle, margin: 0, color: '#886000', fontWeight: '600' }}>Consegnare a questo indirizzo</label>
+              <button
+                onClick={handleApriMaps}
+                style={buttonMapsStyle}
+                title="Apri Google Maps con questo indirizzo"
+              >
+                📍 Apri Maps
+              </button>
+            </div>
+            <textarea
+              name="indirizzoConsegna"
+              value={form.indirizzoConsegna}
+              onChange={handleChange}
+              rows="2"
+              placeholder="Es. Via Roma 123, 92024 Canicatti (AG)"
+              style={{ ...inputStyle, resize: 'vertical', background: '#fff' }}
+            />
+            <p style={{ fontSize: '0.75rem', color: '#886000', margin: '0.4rem 0 0 0' }}>
+              Inserisci l'indirizzo completo di consegna. Il tasto "Apri Maps" apre Google Maps con questo indirizzo.
+            </p>
+          </div>
+
           <div style={{ gridColumn: '1 / -1' }}>
             <label style={labelStyle}>Note</label>
             <textarea name="note" value={form.note} onChange={handleChange} rows="3" placeholder="Note aggiuntive..." style={{ ...inputStyle, resize: 'vertical' }} />
@@ -535,8 +591,8 @@ function Quotes() {
         {messaggio && (
           <div style={{
             padding: '0.8rem',
-            background: messaggio.includes('correttamente') || messaggio.includes('convertito') ? '#e8f5e9' : '#ffebee',
-            color: messaggio.includes('correttamente') || messaggio.includes('convertito') ? '#2e7d32' : '#c62828',
+            background: messaggio.includes('correttamente') || messaggio.includes('convertito') || messaggio.includes('Maps') ? '#e8f5e9' : '#ffebee',
+            color: messaggio.includes('correttamente') || messaggio.includes('convertito') || messaggio.includes('Maps') ? '#2e7d32' : '#c62828',
             borderRadius: '4px',
             marginBottom: '1rem',
             fontSize: '0.9rem'
@@ -561,10 +617,8 @@ function Quotes() {
     );
   }
 
-  // VISTA LISTA CON TAB ATTIVI/ARCHIVIO
   return (
     <div>
-      {/* HEADER */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Preventivi</h2>
@@ -575,18 +629,11 @@ function Quotes() {
         <button onClick={handleNuovo} style={buttonStyle}>Nuovo preventivo</button>
       </div>
 
-      {/* TAB NAVIGAZIONE */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '2rem', borderBottom: '1px solid #e5e5e5', paddingBottom: '0' }}>
-        <button
-          onClick={() => setVista('attivi')}
-          style={buttonTabStyle(vista === 'attivi')}
-        >
+        <button onClick={() => setVista('attivi')} style={buttonTabStyle(vista === 'attivi')}>
           Preventivi attivi ({preventiviAttivi.length})
         </button>
-        <button
-          onClick={() => setVista('archivio')}
-          style={buttonTabStyle(vista === 'archivio')}
-        >
+        <button onClick={() => setVista('archivio')} style={buttonTabStyle(vista === 'archivio')}>
           Archivio ({preventiviArchivio.length})
         </button>
       </div>
@@ -604,7 +651,6 @@ function Quotes() {
         </div>
       )}
 
-      {/* VISTA ATTIVI */}
       {vista === 'attivi' && (
         <div>
           {preventiviAttivi.length === 0 ? (
@@ -661,43 +707,22 @@ function Quotes() {
         </div>
       )}
 
-      {/* VISTA ARCHIVIO */}
       {vista === 'archivio' && (
         <div>
-          {/* FILTRI ARCHIVIO */}
           <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
-            <input
-              type="text"
-              value={ricercaArchivio}
-              onChange={(e) => setRicercaArchivio(e.target.value)}
-              placeholder="Cerca per cliente, prodotto o numero..."
-              style={{ ...inputStyle, maxWidth: '350px' }}
-            />
-            <select
-              value={filtroAnno}
-              onChange={(e) => setFiltroAnno(e.target.value)}
-              style={{ ...inputStyle, maxWidth: '150px' }}
-            >
+            <input type="text" value={ricercaArchivio} onChange={(e) => setRicercaArchivio(e.target.value)} placeholder="Cerca per cliente, prodotto o numero..." style={{ ...inputStyle, maxWidth: '350px' }} />
+            <select value={filtroAnno} onChange={(e) => setFiltroAnno(e.target.value)} style={{ ...inputStyle, maxWidth: '150px' }}>
               <option value="">Tutti gli anni</option>
-              {anniDisponibili.map(anno => (
-                <option key={anno} value={anno}>{anno}</option>
-              ))}
+              {anniDisponibili.map(anno => (<option key={anno} value={anno}>{anno}</option>))}
             </select>
             {(ricercaArchivio || filtroAnno) && (
-              <button
-                onClick={() => { setRicercaArchivio(''); setFiltroAnno(''); }}
-                style={{ ...buttonSecondaryStyle, padding: '0.5rem 1rem', fontSize: '0.75rem' }}
-              >
-                Resetta filtri
-              </button>
+              <button onClick={() => { setRicercaArchivio(''); setFiltroAnno(''); }} style={{ ...buttonSecondaryStyle, padding: '0.5rem 1rem', fontSize: '0.75rem' }}>Resetta filtri</button>
             )}
           </div>
 
           {preventiviArchivioFiltrati.length === 0 ? (
             <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
-              {preventiviArchivio.length === 0
-                ? 'Nessun preventivo in archivio. I preventivi accettati o convertiti appariranno qui.'
-                : 'Nessun risultato per i filtri selezionati.'}
+              {preventiviArchivio.length === 0 ? 'Nessun preventivo in archivio.' : 'Nessun risultato per i filtri selezionati.'}
             </div>
           ) : (
             <div style={{ border: '1px solid #e5e5e5' }}>
@@ -722,24 +747,14 @@ function Quotes() {
                       <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.nomeProdotto}</td>
                       <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.prezzo ? `Euro ${p.prezzo}` : '-'}</td>
                       <td style={{ padding: '0.8rem' }}>
-                        <span style={{
-                          padding: '0.2rem 0.6rem',
-                          background: statoLabel[p.stato]?.bg || '#f5f5f5',
-                          color: statoLabel[p.stato]?.color || '#666',
-                          fontSize: '0.75rem',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
-                          borderRadius: '3px'
-                        }}>
+                        <span style={{ padding: '0.2rem 0.6rem', background: statoLabel[p.stato]?.bg || '#f5f5f5', color: statoLabel[p.stato]?.color || '#666', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', borderRadius: '3px' }}>
                           {p.stato}
                         </span>
                       </td>
                       <td style={{ padding: '0.8rem', textAlign: 'right' }}>
                         <button onClick={() => handleModifica(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Vedi</button>
                         <button onClick={() => handleStampaPDF(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
-                        {p.stato === 'accettato' && (
-                          <button onClick={() => handleConvertiContratto(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Contratto</button>
-                        )}
+                        {p.stato === 'accettato' && (<button onClick={() => handleConvertiContratto(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Contratto</button>)}
                         <button onClick={() => handleRiapri(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Riapri</button>
                         <button onClick={() => handleElimina(p.numero)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
                       </td>
