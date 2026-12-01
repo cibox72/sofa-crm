@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
+const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
+
 function Products() {
   const [prodotti, setProdotti] = useState([]);
   const [modalita, setModalita] = useState('lista');
@@ -7,24 +9,42 @@ function Products() {
   const [messaggioSalvataggio, setMessaggioSalvataggio] = useState('');
   const [numeroWhatsApp, setNumeroWhatsApp] = useState('');
   const [nomeCliente, setNomeCliente] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const salvati = localStorage.getItem('prodotti_catalogo');
-    if (salvati) {
-      setProdotti(JSON.parse(salvati));
-    }
+    caricaProdotti();
   }, []);
+
+  const caricaProdotti = () => {
+    setLoading(true);
+    const token = localStorage.getItem('sofa_token');
+    fetch(`${API_URL}/api/admin/products`, {
+      headers: { 'Authorization': 'Basic ' + token }
+    })
+      .then(res => {
+        if (!res.ok) throw new Error('Errore nel caricamento');
+        return res.json();
+      })
+      .then(data => {
+        setProdotti(data || []);
+        setLoading(false);
+      })
+      .catch(err => {
+        setMessaggioSalvataggio('Errore: ' + err.message);
+        setLoading(false);
+      });
+  };
 
   const formVuoto = {
     id: '',
-    nome: '',
-    descrizione: '',
-    tessuti: '',
-    colori: '',
-    misure: '',
-    immagini: '',
-    prezzo: '',
-    visibileVetrina: false
+    name: '',
+    description: '',
+    colors: '',
+    dimensions: '',
+    images: '',
+    price: '',
+    is_published: false
   };
 
   const [form, setForm] = useState(formVuoto);
@@ -36,7 +56,7 @@ function Products() {
   };
 
   const handleNuovo = () => {
-    setForm({ ...formVuoto, id: 'DIV-' + Date.now().toString().slice(-6) });
+    setForm({ ...formVuoto });
     setProdottoCorrente(null);
     setModalita('form');
     setNumeroWhatsApp('');
@@ -44,49 +64,111 @@ function Products() {
   };
 
   const handleModifica = (prodotto) => {
-    setForm({ ...prodotto, visibileVetrina: prodotto.visibileVetrina || false });
+    setForm({
+      id: prodotto.id,
+      name: prodotto.name || '',
+      description: prodotto.description || '',
+      colors: prodotto.colors || '',
+      dimensions: prodotto.dimensions || '',
+      images: prodotto.images || '',
+      price: prodotto.price || '',
+      is_published: prodotto.is_published === 1
+    });
     setProdottoCorrente(prodotto.id);
     setModalita('form');
     setNumeroWhatsApp('');
     setNomeCliente('');
   };
 
-  const handleElimina = (id) => {
-    if (window.confirm('Eliminare questo prodotto?')) {
-      const aggiornati = prodotti.filter(p => p.id !== id);
-      setProdotti(aggiornati);
-      localStorage.setItem('prodotti_catalogo', JSON.stringify(aggiornati));
+  const handleElimina = async (id) => {
+    if (!window.confirm('Eliminare questo prodotto?')) return;
+
+    const token = localStorage.getItem('sofa_token');
+    try {
+      const res = await fetch(`${API_URL}/api/admin/products/${id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': 'Basic ' + token }
+      });
+      if (res.ok) {
+        setProdotti(prodotti.filter(p => p.id !== id));
+        setMessaggioSalvataggio('Prodotto eliminato');
+        setTimeout(() => setMessaggioSalvataggio(''), 2000);
+      } else {
+        setMessaggioSalvataggio('Errore nell\'eliminazione');
+      }
+    } catch (err) {
+      setMessaggioSalvataggio('Errore: ' + err.message);
     }
   };
 
-  const handleSalva = () => {
-    if (!form.nome.trim()) {
+  const handleSalva = async () => {
+    if (!form.name.trim()) {
       setMessaggioSalvataggio('Inserire almeno il nome del prodotto');
       return;
     }
 
-    let aggiornati;
-    if (prodottoCorrente) {
-      aggiornati = prodotti.map(p => p.id === form.id ? form : p);
-    } else {
-      aggiornati = [...prodotti, form];
-    }
+    setSaving(true);
+    const token = localStorage.getItem('sofa_token');
+    const method = prodottoCorrente ? 'PUT' : 'POST';
+    const url = prodottoCorrente
+      ? `${API_URL}/api/admin/products/${prodottoCorrente}`
+      : `${API_URL}/api/admin/products`;
 
-    setProdotti(aggiornati);
-    localStorage.setItem('prodotti_catalogo', JSON.stringify(aggiornati));
-    setMessaggioSalvataggio('Prodotto salvato correttamente');
-    setTimeout(() => {
-      setModalita('lista');
-      setMessaggioSalvataggio('');
-    }, 1500);
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Basic ' + token
+        },
+        body: JSON.stringify({
+          ...form,
+          price: parseFloat(form.price) || 0,
+          is_published: form.is_published ? 1 : 0
+        })
+      });
+
+      if (res.ok) {
+        setMessaggioSalvataggio('Prodotto salvato correttamente');
+        await caricaProdotti();
+        setTimeout(() => {
+          setModalita('lista');
+          setMessaggioSalvataggio('');
+        }, 1000);
+      } else {
+        setMessaggioSalvataggio('Errore nel salvataggio');
+      }
+    } catch (err) {
+      setMessaggioSalvataggio('Errore: ' + err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleToggleVetrina = (id) => {
-    const aggiornati = prodotti.map(p =>
-      p.id === id ? { ...p, visibileVetrina: !p.visibileVetrina } : p
-    );
-    setProdotti(aggiornati);
-    localStorage.setItem('prodotti_catalogo', JSON.stringify(aggiornati));
+  const handleToggleVetrina = async (id, attuale) => {
+    const token = localStorage.getItem('sofa_token');
+    const prodotto = prodotti.find(p => p.id === id);
+    if (!prodotto) return;
+
+    try {
+      const res = await fetch(`${API_URL}/api/admin/products/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Basic ' + token
+        },
+        body: JSON.stringify({
+          ...prodotto,
+          is_published: attuale ? 0 : 1
+        })
+      });
+
+      if (res.ok) {
+        setProdotti(prodotti.map(p => p.id === id ? { ...p, is_published: attuale ? 0 : 1 } : p));
+      }
+    } catch (err) {
+      setMessaggioSalvataggio('Errore: ' + err.message);
+    }
   };
 
   const handleInviaWhatsApp = () => {
@@ -95,11 +177,6 @@ function Products() {
       return;
     }
 
-    const negozio = JSON.parse(localStorage.getItem('negozio_dati') || '{}');
-    const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
-    const indirizzo = negozio.indirizzo
-      ? `${negozio.indirizzo}, ${negozio.citta || ''}`
-      : 'Via Cimabue 13, Canicatti (AG)';
     const linkVetrina = 'https://sofa-crm.pages.dev/vetrina';
 
     const messaggio = `Gentile${nomeCliente ? ' ' + nomeCliente : ' Cliente'},\n\n` +
@@ -107,7 +184,7 @@ function Products() {
       `Potra visionare modelli, misure e disponibilita dei tessuti.\n\n` +
       `${linkVetrina}\n\n` +
       `Resto a disposizione per qualsiasi informazione.\n\n` +
-      `Cordiali saluti,\n${nomeNegozio}\n${indirizzo}`;
+      `Cordiali saluti,\nPiero Di Simone Salotti\nVia Cimabue 13, Canicatti (AG)`;
 
     const numeroPulito = numeroWhatsApp.replace(/[^0-9]/g, '');
     const url = `https://wa.me/${numeroPulito}?text=${encodeURIComponent(messaggio)}`;
@@ -162,7 +239,11 @@ function Products() {
     border: '1px solid #111'
   };
 
-  const prodottiInVetrina = prodotti.filter(p => p.visibileVetrina).length;
+  const prodottiInVetrina = prodotti.filter(p => p.is_published === 1).length;
+
+  if (loading) {
+    return <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>Caricamento prodotti...</div>;
+  }
 
   if (modalita === 'lista') {
     return (
@@ -200,7 +281,6 @@ function Products() {
                   <th style={{ padding: '0.8rem', textAlign: 'center', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Vetrina</th>
                   <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Codice</th>
                   <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Nome</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Tessuti</th>
                   <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Colori</th>
                   <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
                 </tr>
@@ -211,16 +291,15 @@ function Products() {
                     <td style={{ padding: '0.8rem', textAlign: 'center' }}>
                       <input
                         type="checkbox"
-                        checked={p.visibileVetrina || false}
-                        onChange={() => handleToggleVetrina(p.id)}
+                        checked={p.is_published === 1}
+                        onChange={() => handleToggleVetrina(p.id, p.is_published === 1)}
                         style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#111' }}
-                        title={p.visibileVetrina ? 'Visibile in vetrina' : 'Non visibile in vetrina'}
+                        title={p.is_published === 1 ? 'Visibile in vetrina' : 'Non visibile in vetrina'}
                       />
                     </td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace', color: '#555' }}>{p.id}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nome}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', color: '#666' }}>{p.tessuti || '-'}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', color: '#666' }}>{p.colori || '-'}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace', color: '#555' }}>{p.sku}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.name}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', color: '#666' }}>{p.colors || '-'}</td>
                     <td style={{ padding: '0.8rem', textAlign: 'right' }}>
                       <button onClick={() => handleModifica(p)} style={{ ...buttonSecondaryStyle, padding: '0.4rem 0.8rem', fontSize: '0.75rem' }}>Modifica</button>
                       <button onClick={() => handleElimina(p.id)} style={{ ...buttonSecondaryStyle, padding: '0.4rem 0.8rem', fontSize: '0.75rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
@@ -242,9 +321,11 @@ function Products() {
           <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>
             {prodottoCorrente ? 'Modifica prodotto' : 'Nuovo prodotto'}
           </h2>
-          <p style={{ color: '#666', fontSize: '0.9rem' }}>
-            Codice: <strong style={{ fontFamily: 'monospace' }}>{form.id}</strong>
-          </p>
+          {prodottoCorrente && (
+            <p style={{ color: '#666', fontSize: '0.9rem' }}>
+              Codice: <strong style={{ fontFamily: 'monospace' }}>{form.sku || prodottoCorrente}</strong>
+            </p>
+          )}
         </div>
         <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>
           Torna alla lista
@@ -271,36 +352,32 @@ function Products() {
 
       {/* FORM PRODOTTO */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
-        <div>
-          <label style={labelStyle}>Nome prodotto *</label>
-          <input type="text" name="nome" value={form.nome} onChange={handleChange} placeholder="Es. Divano Milano 001" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Prezzo (opzionale)</label>
-          <input type="text" name="prezzo" value={form.prezzo} onChange={handleChange} placeholder="Es. 2.450,00" style={inputStyle} />
-        </div>
         <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Descrizione</label>
-          <textarea name="descrizione" value={form.descrizione} onChange={handleChange} rows="4" placeholder="Descrizione del prodotto..." style={{ ...inputStyle, resize: 'vertical' }} />
+          <label style={labelStyle}>Nome prodotto *</label>
+          <input type="text" name="name" value={form.name} onChange={handleChange} placeholder="Es. Divano Milano 001" style={inputStyle} />
         </div>
         <div>
-          <label style={labelStyle}>Tessuti disponibili</label>
-          <input type="text" name="tessuti" value={form.tessuti} onChange={handleChange} placeholder="Es. Lino, Velluto, Cotone" style={inputStyle} />
+          <label style={labelStyle}>Prezzo (Euro)</label>
+          <input type="text" name="price" value={form.price} onChange={handleChange} placeholder="Es. 2450" style={inputStyle} />
         </div>
         <div>
           <label style={labelStyle}>Colori disponibili</label>
-          <input type="text" name="colori" value={form.colori} onChange={handleChange} placeholder="Es. Grigio, Beige, Blu" style={inputStyle} />
+          <input type="text" name="colors" value={form.colors} onChange={handleChange} placeholder="Es. Grigio, Beige, Blu" style={inputStyle} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Descrizione</label>
+          <textarea name="description" value={form.description} onChange={handleChange} rows="4" placeholder="Descrizione del prodotto..." style={{ ...inputStyle, resize: 'vertical' }} />
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>Misure</label>
-          <input type="text" name="misure" value={form.misure} onChange={handleChange} placeholder="Es. L 220 x P 90 x H 85 cm" style={inputStyle} />
+          <input type="text" name="dimensions" value={form.dimensions} onChange={handleChange} placeholder="Es. L 220 x P 90 x H 85 cm" style={inputStyle} />
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>URL immagini (uno per riga)</label>
-          <textarea name="immagini" value={form.immagini} onChange={handleChange} rows="4" placeholder={"https://i.ibb.co/xxx/foto1.jpg\nhttps://i.ibb.co/yyy/foto2.jpg"} style={{ ...inputStyle, resize: 'vertical', fontFamily: 'monospace', fontSize: '0.85rem' }} />
-          {form.immagini && (
+          <textarea name="images" value={form.images} onChange={handleChange} rows="4" placeholder={"https://i.ibb.co/xxx/foto1.jpg\nhttps://i.ibb.co/yyy/foto2.jpg"} style={{ ...inputStyle, resize: 'vertical', fontFamily: 'monospace', fontSize: '0.85rem' }} />
+          {form.images && (
             <div style={{ marginTop: '0.8rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              {form.immagini.split('\n').filter(u => u.trim()).map((url, i) => (
+              {form.images.split('\n').filter(u => u.trim()).map((url, i) => (
                 <img key={i} src={url.trim()} alt={`Anteprima ${i + 1}`} style={{ width: '80px', height: '80px', objectFit: 'cover', border: '1px solid #e0e0e0', borderRadius: '4px' }} onError={(e) => { e.target.style.display = 'none'; }} />
               ))}
             </div>
@@ -311,8 +388,8 @@ function Products() {
         <div style={{ gridColumn: '1 / -1', padding: '1.2rem', background: '#f8f8f8', border: '1px solid #e0e0e0', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '1rem' }}>
           <input
             type="checkbox"
-            name="visibileVetrina"
-            checked={form.visibileVetrina || false}
+            name="is_published"
+            checked={form.is_published}
             onChange={handleChange}
             style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#111' }}
           />
@@ -349,14 +426,14 @@ function Products() {
       </div>
 
       {messaggioSalvataggio && (
-        <div style={{ padding: '0.8rem', background: messaggioSalvataggio.includes('correttamente') || messaggioSalvataggio.includes('copiato') ? '#e8f5e9' : '#ffebee', color: messaggioSalvataggio.includes('correttamente') || messaggioSalvataggio.includes('copiato') ? '#2e7d32' : '#c62828', borderRadius: '4px', marginBottom: '1rem', fontSize: '0.9rem' }}>
+        <div style={{ padding: '0.8rem', background: messaggioSalvataggio.includes('correttamente') || messaggioSalvataggio.includes('copiato') || messaggioSalvataggio.includes('eliminato') ? '#e8f5e9' : '#ffebee', color: messaggioSalvataggio.includes('correttamente') || messaggioSalvataggio.includes('copiato') || messaggioSalvataggio.includes('eliminato') ? '#2e7d32' : '#c62828', borderRadius: '4px', marginBottom: '1rem', fontSize: '0.9rem' }}>
           {messaggioSalvataggio}
         </div>
       )}
 
       <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <button onClick={handleSalva} style={buttonStyle}>
-          Salva prodotto
+        <button onClick={handleSalva} disabled={saving} style={{ ...buttonStyle, opacity: saving ? 0.6 : 1 }}>
+          {saving ? 'Salvataggio...' : 'Salva prodotto'}
         </button>
         <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>
           Annulla
