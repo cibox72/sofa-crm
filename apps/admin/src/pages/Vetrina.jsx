@@ -1,28 +1,24 @@
 import React, { useState, useEffect } from 'react';
 
-const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
-
 function Vetrina() {
   const [prodotti, setProdotti] = useState([]);
   const [prodottoSelezionato, setProdottoSelezionato] = useState(null);
   const [fotoCorrente, setFotoCorrente] = useState(0);
   const [negozio, setNegozio] = useState({});
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([
-      fetch(`${API_URL}/api/prodotti`).then(r => r.json()),
-      fetch(`${API_URL}/api/negozio`).then(r => r.json())
-    ])
-      .then(([prod, neg]) => {
-        setProdotti(prod || []);
-        setNegozio(neg || {});
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error('Errore caricamento:', err);
-        setLoading(false);
-      });
+    const prodottiSalvati = localStorage.getItem('prodotti_catalogo');
+    if (prodottiSalvati) {
+      const tutti = JSON.parse(prodottiSalvati);
+      // FILTRA SOLO I PRODOTTI CON visibileVetrina = true
+      const visibili = tutti.filter(p => p.visibileVetrina === true);
+      setProdotti(visibili);
+    }
+
+    const negozioDati = localStorage.getItem('negozio_dati');
+    if (negozioDati) {
+      setNegozio(JSON.parse(negozioDati));
+    }
   }, []);
 
   const handleSelezionaProdotto = (prodotto) => {
@@ -45,22 +41,15 @@ function Vetrina() {
     setFotoCorrente((prev) => (prev < foto.length - 1 ? prev + 1 : 0));
   };
 
-  const nomeNegozio = negozio.nome_azienda || 'Piero Di Simone Salotti';
+  const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
   const indirizzoNegozio = negozio.indirizzo
-    ? `${negozio.indirizzo}, ${negozio.cap || ''} ${negozio.citta || ''} ${negozio.provincia || ''}`.replace(/\s+/g, ' ').trim()
+    ? `${negozio.indirizzo}, ${negozio.citta || ''} ${negozio.provincia || ''}`.trim()
     : 'Via Cimabue 13, Canicatti (AG)';
+  const telefonoNegozio = negozio.telefono || '';
 
   const foto = prodottoSelezionato
-    ? (prodottoSelezionato.immagini || '').split('\n').filter(u => u.trim())
+    ? prodottoSelezionato.immagini.split('\n').filter(u => u.trim())
     : [];
-
-  if (loading) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#fff' }}>
-        <p style={{ fontFamily: 'serif', fontSize: '1.2rem', color: '#666' }}>Caricamento catalogo...</p>
-      </div>
-    );
-  }
 
   // VISTA DETTAGLIO PRODOTTO
   if (prodottoSelezionato) {
@@ -85,6 +74,7 @@ function Vetrina() {
 
         <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '3rem 2rem' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3rem' }}>
+            {/* GALLERIA FOTO */}
             <div>
               <div style={{ position: 'relative', background: '#f8f8f8', aspectRatio: '1', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1rem' }}>
                 {foto.length > 0 ? (
@@ -156,6 +146,7 @@ function Vetrina() {
               )}
             </div>
 
+            {/* DETTAGLI PRODOTTO */}
             <div>
               <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: '#888', marginBottom: '0.5rem' }}>
                 {prodottoSelezionato.id}
@@ -175,7 +166,7 @@ function Vetrina() {
                   <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: '#888', marginBottom: '0.8rem' }}>
                     Descrizione
                   </p>
-                  <p style={{ lineHeight: '1.7', color: '#333' }}>
+                  <p style={{ lineHeight: '1.7', color: '#333', whiteSpace: 'pre-wrap' }}>
                     {prodottoSelezionato.descrizione}
                   </p>
                 </div>
@@ -224,9 +215,9 @@ function Vetrina() {
                 <p style={{ fontSize: '0.9rem', color: '#666', marginTop: '0.3rem' }}>
                   {indirizzoNegozio}
                 </p>
-                {negozio.telefono && (
+                {telefonoNegozio && (
                   <p style={{ fontSize: '0.9rem', color: '#666', marginTop: '0.3rem' }}>
-                    Tel. {negozio.telefono}
+                    Tel. {telefonoNegozio}
                   </p>
                 )}
               </div>
