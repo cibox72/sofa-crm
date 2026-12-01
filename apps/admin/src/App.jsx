@@ -1,13 +1,23 @@
 import React, { useState, useEffect } from 'react';
+import Vetrina from './pages/Vetrina.jsx';
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentPage, setCurrentPage] = useState('dashboard');
+  const [showVetrina, setShowVetrina] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('sofa_token');
     if (token) setIsAuthenticated(true);
+
+    if (window.location.pathname.includes('vetrina')) {
+      setShowVetrina(true);
+    }
   }, []);
+
+  if (showVetrina) {
+    return <Vetrina />;
+  }
 
   const handleLogin = () => {
     localStorage.setItem('sofa_token', 'authenticated');
@@ -76,18 +86,24 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
     { id: 'quotes', label: 'Preventivi' },
     { id: 'agenda', label: 'Agenda' },
     { id: 'settings', label: 'Impostazioni' },
-    { id: 'backup', label: 'Backup' }
+    { id: 'backup', label: 'Backup' },
+    { id: 'vetrina', label: 'Vetrina' }
   ];
+
+  const handleVetrinaClick = () => {
+    window.open('/vetrina', '_blank');
+  };
 
   const renderPage = () => {
     switch (currentPage) {
       case 'dashboard': return <Dashboard setCurrentPage={setCurrentPage} />;
       case 'customers': return <div style={{padding: '2rem'}}><h2>Clienti</h2><p>Pagina in costruzione</p></div>;
-      case 'products': return <div style={{padding: '2rem'}}><h2>Prodotti</h2><p>Pagina in costruzione</p></div>;
+      case 'products': return <Products />;
       case 'quotes': return <div style={{padding: '2rem'}}><h2>Preventivi</h2><p>Pagina in costruzione</p></div>;
       case 'agenda': return <div style={{padding: '2rem'}}><h2>Agenda</h2><p>Pagina in costruzione</p></div>;
-      case 'settings': return <div style={{padding: '2rem'}}><h2>Impostazioni</h2><p>Pagina in costruzione</p></div>;
+      case 'settings': return <Settings />;
       case 'backup': return <div style={{padding: '2rem'}}><h2>Backup</h2><p>Pagina in costruzione</p></div>;
+      case 'vetrina': return <div style={{padding: '2rem'}}><h2>Vetrina</h2><p>La vetrina pubblica è accessibile all'URL: <a href="/vetrina" target="_blank" style={{color: '#111'}}>/vetrina</a></p></div>;
       default: return <Dashboard setCurrentPage={setCurrentPage} />;
     }
   };
@@ -104,7 +120,7 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
             {menuItems.map(item => (
               <button
                 key={item.id}
-                onClick={() => setCurrentPage(item.id)}
+                onClick={() => item.id === 'vetrina' ? handleVetrinaClick() : setCurrentPage(item.id)}
                 style={{
                   color: currentPage === item.id ? '#fff' : '#111',
                   backgroundColor: currentPage === item.id ? '#111' : 'transparent',
@@ -158,6 +174,24 @@ function Dashboard({ setCurrentPage }) {
         ))}
       </div>
     </div>
+  );
+}
+
+function Products() {
+  const ProductsPage = React.lazy(() => import('./pages/Products.jsx'));
+  return (
+    <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
+      <ProductsPage />
+    </React.Suspense>
+  );
+}
+
+function Settings() {
+  const SettingsPage = React.lazy(() => import('./pages/Settings.jsx'));
+  return (
+    <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
+      <SettingsPage />
+    </React.Suspense>
   );
 }
 
