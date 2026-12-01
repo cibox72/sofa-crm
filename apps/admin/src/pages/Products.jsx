@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
+const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
+
 function Products() {
   const [prodotti, setProdotti] = useState([]);
   const [modalita, setModalita] = useState('lista');
@@ -8,12 +10,20 @@ function Products() {
   const [messaggioSalvataggio, setMessaggioSalvataggio] = useState('');
   const [numeroWhatsApp, setNumeroWhatsApp] = useState('');
   const [nomeCliente, setNomeCliente] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const salvati = localStorage.getItem('prodotti_catalogo');
-    if (salvati) {
-      setProdotti(JSON.parse(salvati));
-    }
+    fetch(`${API_URL}/api/prodotti`)
+      .then(res => res.json())
+      .then(data => {
+        setProdotti(data || []);
+        setLoading(false);
+      })
+      .catch(err => {
+        setMessaggioSalvataggio('Errore nel caricamento: ' + err.message);
+        setLoading(false);
+      });
   }, []);
 
   const formVuoto = {
@@ -52,9 +62,18 @@ function Products() {
 
   const handleElimina = (id) => {
     if (window.confirm('Eliminare questo prodotto?')) {
-      const aggiornati = prodotti.filter(p => p.id !== id);
-      setProdotti(aggiornati);
-      localStorage.setItem('prodotti_catalogo', JSON.stringify(aggiornati));
+      setSaving(true);
+      fetch(`${API_URL}/api/prodotti/${id}`, { method: 'DELETE' })
+        .then(res => res.json())
+        .then(() => {
+          const aggiornati = prodotti.filter(p => p.id !== id);
+          setProdotti(aggiornati);
+          setSaving(false);
+        })
+        .catch(err => {
+          setMessaggioSalvataggio('Errore: ' + err.message);
+          setSaving(false);
+        });
     }
   };
 
@@ -64,20 +83,40 @@ function Products() {
       return;
     }
 
-    let aggiornati;
-    if (prodottoCorrente) {
-      aggiornati = prodotti.map(p => p.id === form.id ? form : p);
-    } else {
-      aggiornati = [...prodotti, form];
-    }
+    setSaving(true);
+    const method = prodottoCorrente ? 'PUT' : 'POST';
+    const url = prodottoCorrente
+      ? `${API_URL}/api/prodotti/${form.id}`
+      : `${API_URL}/api/prodotti`;
 
-    setProdotti(aggiornati);
-    localStorage.setItem('prodotti_catalogo', JSON.stringify(aggiornati));
-    setMessaggioSalvataggio('Prodotto salvato correttamente');
-    setTimeout(() => {
-      setModalita('lista');
-      setMessaggioSalvataggio('');
-    }, 1500);
+    fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(form)
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data.ok) {
+          fetch(`${API_URL}/api/prodotti`)
+            .then(res => res.json())
+            .then(data => {
+              setProdotti(data || []);
+              setMessaggioSalvataggio('Prodotto salvato correttamente');
+              setSaving(false);
+              setTimeout(() => {
+                setModalita('lista');
+                setMessaggioSalvataggio('');
+              }, 1500);
+            });
+        } else {
+          setMessaggioSalvataggio('Errore nel salvataggio');
+          setSaving(false);
+        }
+      })
+      .catch(err => {
+        setMessaggioSalvataggio('Errore: ' + err.message);
+        setSaving(false);
+      });
   };
 
   const handleInviaWhatsApp = () => {
@@ -140,6 +179,10 @@ function Products() {
     color: '#111',
     border: '1px solid #111'
   };
+
+  if (loading) {
+    return <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>Caricamento prodotti...</div>;
+  }
 
   if (modalita === 'lista') {
     return (
@@ -312,8 +355,8 @@ function Products() {
       )}
 
       <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <button onClick={handleSalva} style={buttonStyle}>
-          Salva prodotto
+        <button onClick={handleSalva} style={buttonStyle} disabled={saving}>
+          {saving ? 'Salvataggio...' : 'Salva prodotto'}
         </button>
         <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>
           Annulla
