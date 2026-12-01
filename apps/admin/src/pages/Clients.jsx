@@ -145,7 +145,8 @@ function Clients() {
       (c.nome || '').toLowerCase().includes(q) ||
       (c.cognome || '').toLowerCase().includes(q) ||
       (c.email || '').toLowerCase().includes(q) ||
-      (c.telefono || '').includes(q)
+      (c.telefono || '').includes(q) ||
+      (c.citta || '').toLowerCase().includes(q)
     );
   });
 
@@ -169,7 +170,7 @@ function Clients() {
               type="text"
               value={ricerca}
               onChange={(e) => setRicerca(e.target.value)}
-              placeholder="Cerca per nome, cognome, email o telefono..."
+              placeholder="Cerca per nome, cognome, email, telefono o città..."
               style={{ ...inputStyle, maxWidth: '400px' }}
             />
           </div>
