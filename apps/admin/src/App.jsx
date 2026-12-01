@@ -104,7 +104,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
     window.open('/vetrina', '_blank');
   };
 
-  // BACKUP CLOUD
   const handleBackup = () => {
     setBackupLoading(true);
     setMessaggioBackup('');
@@ -144,7 +143,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
     setTimeout(() => setMessaggioBackup(''), 2000);
   };
 
-  // RIPRISTINO CLOUD
   const handleRestore = () => {
     setShowRestoreModal(true);
     setRestoreText('');
@@ -170,7 +168,7 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         .then(res => res.json())
         .then(data => {
           if (data.ok) {
-            setMessaggioBackup(`Ripristino completato. Prodotti: ${data.contatori?.prodotti || 0}, Preventivi: ${data.contatori?.preventivi || 0}, Contratti: ${data.contatori?.contratti || 0}. La pagina si ricaricera tra 2 secondi.`);
+            setMessaggioBackup(`Ripristino completato. Prodotti: ${data.contatori?.prodotti || 0}, Preventivi: ${data.contatori?.preventivi || 0}, Contratti: ${data.contatori?.contratti || 0}, Agenda: ${data.contatori?.agenda || 0}. La pagina si ricaricera tra 2 secondi.`);
             setShowRestoreModal(false);
             setTimeout(() => {
               window.location.reload();
@@ -197,7 +195,7 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
       case 'products': return <Products />;
       case 'quotes': return <Quotes />;
       case 'contracts': return <Contracts />;
-      case 'agenda': return <div style={{padding: '2rem'}}><h2>Agenda</h2><p>Pagina in costruzione</p></div>;
+      case 'agenda': return <Agenda />;
       case 'settings': return <Settings />;
       case 'vetrina': return <div style={{padding: '2rem'}}><h2>Vetrina</h2><p>La vetrina pubblica e accessibile all'URL: <a href="/vetrina" target="_blank" style={{color: '#111'}}>/vetrina</a></p></div>;
       default: return <Dashboard setCurrentPage={setCurrentPage} />;
@@ -410,6 +408,15 @@ function Contracts() {
   return (
     <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
       <ContractsPage />
+    </React.Suspense>
+  );
+}
+
+function Agenda() {
+  const AgendaPage = React.lazy(() => import('./pages/Agenda.jsx'));
+  return (
+    <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
+      <AgendaPage />
     </React.Suspense>
   );
 }
