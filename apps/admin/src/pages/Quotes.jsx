@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
+const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
+
 function Quotes() {
   const [preventivi, setPreventivi] = useState([]);
   const [prodotti, setProdotti] = useState([]);
@@ -8,16 +10,25 @@ function Quotes() {
   const [preventivoCorrente, setPreventivoCorrente] = useState(null);
   const [messaggio, setMessaggio] = useState('');
   const [numeroWhatsApp, setNumeroWhatsApp] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const p = localStorage.getItem('preventivi_archivio');
-    if (p) setPreventivi(JSON.parse(p));
-
-    const pr = localStorage.getItem('prodotti_catalogo');
-    if (pr) setProdotti(JSON.parse(pr));
-
-    const n = localStorage.getItem('negozio_dati');
-    if (n) setNegozio(JSON.parse(n));
+    Promise.all([
+      fetch(`${API_URL}/api/preventivi`).then(r => r.json()),
+      fetch(`${API_URL}/api/prodotti`).then(r => r.json()),
+      fetch(`${API_URL}/api/negozio`).then(r => r.json())
+    ])
+      .then(([prev, prod, neg]) => {
+        setPreventivi(prev || []);
+        setProdotti(prod || []);
+        setNegozio(neg || {});
+        setLoading(false);
+      })
+      .catch(err => {
+        setMessaggio('Errore nel caricamento: ' + err.message);
+        setLoading(false);
+      });
   }, []);
 
   const formVuoto = {
@@ -86,9 +97,18 @@ function Quotes() {
 
   const handleElimina = (numero) => {
     if (window.confirm('Eliminare questo preventivo?')) {
-      const aggiornati = preventivi.filter(p => p.numero !== numero);
-      setPreventivi(aggiornati);
-      localStorage.setItem('preventivi_archivio', JSON.stringify(aggiornati));
+      setSaving(true);
+      fetch(`${API_URL}/api/preventivi/${encodeURIComponent(numero)}`, { method: 'DELETE' })
+        .then(res => res.json())
+        .then(() => {
+          const aggiornati = preventivi.filter(p => p.numero !== numero);
+          setPreventivi(aggiornati);
+          setSaving(false);
+        })
+        .catch(err => {
+          setMessaggio('Errore: ' + err.message);
+          setSaving(false);
+        });
     }
   };
 
@@ -102,28 +122,103 @@ function Quotes() {
       return;
     }
 
-    let aggiornati;
-    if (preventivoCorrente) {
-      aggiornati = preventivi.map(p => p.numero === form.numero ? form : p);
-    } else {
-      aggiornati = [...preventivi, form];
-    }
+    setSaving(true);
+    const method = preventivoCorrente ? 'PUT' : 'POST';
+    const url = preventivoCorrente
+      ? `${API_URL}/api/preventivi/${encodeURIComponent(form.numero)}`
+      : `${API_URL}/api/preventivi`;
 
-    setPreventivi(aggiornati);
-    localStorage.setItem('preventivi_archivio', JSON.stringify(aggiornati));
-    setMessaggio('Preventivo salvato correttamente');
-    setTimeout(() => {
-      setModalita('lista');
-      setMessaggio('');
-    }, 1500);
+    fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(form)
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data.ok) {
+          fetch(`${API_URL}/api/preventivi`)
+            .then(res => res.json())
+            .then(data => {
+              setPreventivi(data || []);
+              setMessaggio('Preventivo salvato correttamente');
+              setSaving(false);
+              setTimeout(() => {
+                setModalita('lista');
+                setMessaggio('');
+              }, 1500);
+            });
+        } else {
+          setMessaggio('Errore nel salvataggio');
+          setSaving(false);
+        }
+      })
+      .catch(err => {
+        setMessaggio('Errore: ' + err.message);
+        setSaving(false);
+      });
+  };
+
+  const handleConvertiContratto = (prev) => {
+    if (window.confirm('Convertere questo preventivo in contratto?')) {
+      setSaving(true);
+      const anno = new Date().getFullYear();
+      const numeroContratto = `CON-${anno}-${Date.now().toString().slice(-6)}`;
+      const contratto = {
+        numeroContratto,
+        dataContratto: new Date().toISOString().split('T')[0],
+        nomeCliente: prev.nomeCliente,
+        telefonoCliente: prev.telefonoCliente,
+        nomeProdotto: prev.nomeProdotto,
+        prodottoId: prev.prodottoId,
+        descrizione: prev.descrizione,
+        misure: prev.misure,
+        tessuto: prev.tessuto,
+        colore: prev.colore,
+        accessori: prev.accessori,
+        prezzo: prev.prezzo,
+        dataConsegna: '',
+        condizioniPagamento: '30% all\'ordine, 70% alla consegna',
+        garanzia: '24 mesi su struttura e meccanismi, 12 mesi su rivestimento',
+        note: prev.note,
+        stato: 'bozza'
+      };
+
+      fetch(`${API_URL}/api/contratti`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(contratto)
+      })
+        .then(res => res.json())
+        .then(data => {
+          if (data.ok) {
+            const aggiornato = { ...prev, stato: 'convertito' };
+            return fetch(`${API_URL}/api/preventivi/${encodeURIComponent(prev.numero)}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(aggiornato)
+            });
+          }
+          throw new Error('Errore nella creazione del contratto');
+        })
+        .then(() => {
+          const aggiornati = preventivi.map(p => p.numero === prev.numero ? { ...p, stato: 'convertito' } : p);
+          setPreventivi(aggiornati);
+          setMessaggio(`Preventivo convertito in contratto N. ${numeroContratto}`);
+          setSaving(false);
+        })
+        .catch(err => {
+          setMessaggio('Errore: ' + err.message);
+          setSaving(false);
+        });
+    }
   };
 
   const handleStampaPDF = (prev) => {
-    const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
+    const nomeNegozio = negozio.nome_azienda || 'Piero Di Simone Salotti';
     const indirizzo = negozio.indirizzo
       ? `${negozio.indirizzo}, ${negozio.cap || ''} ${negozio.citta || ''} ${negozio.provincia || ''}`.replace(/\s+/g, ' ').trim()
       : 'Via Cimabue 13, Canicatti (AG)';
-    const pIva = negozio.pIva || '';
+    const pIva = negozio.p_iva || '';
     const telefono = negozio.telefono || '';
     const email = negozio.email || '';
     const logo = negozio.logo || '';
@@ -275,30 +370,13 @@ function Quotes() {
     win.document.close();
   };
 
-  const handleConvertiContratto = (prev) => {
-    const contratti = JSON.parse(localStorage.getItem('contratti_archivio') || '[]');
-    const contratto = {
-      ...prev,
-      numeroContratto: `CON-${new Date().getFullYear()}-${(contratti.length + 1).toString().padStart(4, '0')}`,
-      dataContratto: new Date().toISOString().split('T')[0],
-      stato: 'convertito'
-    };
-    contratti.push(contratto);
-    localStorage.setItem('contratti_archivio', JSON.stringify(contratti));
-
-    const aggiornati = preventivi.map(p => p.numero === prev.numero ? { ...p, stato: 'convertito' } : p);
-    setPreventivi(aggiornati);
-    localStorage.setItem('preventivi_archivio', JSON.stringify(aggiornati));
-    setMessaggio(`Preventivo convertito in contratto N. ${contratto.numeroContratto}`);
-  };
-
   const handleInviaWhatsApp = (prev) => {
-    if (!numeroWhatsApp.trim() && !prev.telefonoCliente) {
+    const numero = numeroWhatsApp || prev.telefonoCliente;
+    if (!numero.trim()) {
       setMessaggio('Inserire un numero di telefono');
       return;
     }
-    const numero = numeroWhatsApp || prev.telefonoCliente;
-    const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
+    const nomeNegozio = negozio.nome_azienda || 'Piero Di Simone Salotti';
     const messaggio = `Gentile ${prev.nomeCliente},\n\n` +
       `Le inviamo il preventivo N. ${prev.numero} relativo al prodotto "${prev.nomeProdotto}".\n` +
       `Restiamo a disposizione per eventuali chiarimenti.\n\n` +
@@ -355,6 +433,10 @@ function Quotes() {
     convertito: { bg: '#fff3e0', color: '#e65100' }
   };
 
+  if (loading) {
+    return <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>Caricamento preventivi...</div>;
+  }
+
   if (modalita === 'lista') {
     return (
       <div>
@@ -391,8 +473,8 @@ function Quotes() {
                   <tr key={p.numero} style={{ borderBottom: '1px solid #eee' }}>
                     <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{p.numero}</td>
                     <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(p.data).toLocaleDateString('it-IT')}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nomeCliente}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.nomeProdotto}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nome_cliente}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.nome_prodotto}</td>
                     <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.prezzo ? `Euro ${p.prezzo}` : '-'}</td>
                     <td style={{ padding: '0.8rem' }}>
                       <span style={{
@@ -408,10 +490,52 @@ function Quotes() {
                       </span>
                     </td>
                     <td style={{ padding: '0.8rem', textAlign: 'right' }}>
-                      <button onClick={() => handleModifica(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
-                      <button onClick={() => handleStampaPDF(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
+                      <button onClick={() => handleModifica({
+                        numero: p.numero,
+                        data: p.data,
+                        nomeCliente: p.nome_cliente,
+                        telefonoCliente: p.telefono_cliente,
+                        prodottoId: p.prodotto_id,
+                        nomeProdotto: p.nome_prodotto,
+                        descrizione: p.descrizione,
+                        misure: p.misure,
+                        tessuto: p.tessuto,
+                        colore: p.colore,
+                        accessori: p.accessori,
+                        prezzo: p.prezzo,
+                        note: p.note,
+                        stato: p.stato
+                      })} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
+                      <button onClick={() => handleStampaPDF({
+                        numero: p.numero,
+                        data: p.data,
+                        nomeCliente: p.nome_cliente,
+                        telefonoCliente: p.telefono_cliente,
+                        prodottoId: p.prodotto_id,
+                        nomeProdotto: p.nome_prodotto,
+                        descrizione: p.descrizione,
+                        misure: p.misure,
+                        tessuto: p.tessuto,
+                        colore: p.colore,
+                        accessori: p.accessori,
+                        prezzo: p.prezzo,
+                        note: p.note,
+                        stato: p.stato
+                      })} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
                       {p.stato !== 'convertito' && (
-                        <button onClick={() => handleConvertiContratto(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Contratto</button>
+                        <button onClick={() => handleConvertiContratto({
+                          numero: p.numero,
+                          nomeCliente: p.nome_cliente,
+                          nomeProdotto: p.nome_prodotto,
+                          prodottoId: p.prodotto_id,
+                          descrizione: p.descrizione,
+                          misure: p.misure,
+                          tessuto: p.tessuto,
+                          colore: p.colore,
+                          accessori: p.accessori,
+                          prezzo: p.prezzo,
+                          note: p.note
+                        })} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Contratto</button>
                       )}
                       <button onClick={() => handleElimina(p.numero)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
                     </td>
@@ -520,8 +644,17 @@ function Quotes() {
         </div>
       )}
 
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+        <div>
+          <label style={labelStyle}>Numero WhatsApp per invio</label>
+          <input type="text" value={numeroWhatsApp} onChange={(e) => setNumeroWhatsApp(e.target.value)} placeholder="Es. 393331234567" style={inputStyle} />
+        </div>
+      </div>
+
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-        <button onClick={handleSalva} style={buttonStyle}>Salva preventivo</button>
+        <button onClick={handleSalva} style={buttonStyle} disabled={saving}>
+          {saving ? 'Salvataggio...' : 'Salva preventivo'}
+        </button>
         <button onClick={() => handleStampaPDF(form)} style={buttonSecondaryStyle}>Anteprima PDF</button>
         <button onClick={() => handleInviaWhatsApp(form)} style={buttonSecondaryStyle}>Invia WhatsApp</button>
         <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Annulla</button>
