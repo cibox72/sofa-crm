@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Vetrina from './pages/Vetrina.jsx';
 
-const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
-
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentPage, setCurrentPage] = useState('dashboard');
@@ -86,12 +84,12 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
   const [backupData, setBackupData] = useState('');
   const [restoreText, setRestoreText] = useState('');
   const [messaggioBackup, setMessaggioBackup] = useState('');
-  const [backupLoading, setBackupLoading] = useState(false);
-  const [restoreLoading, setRestoreLoading] = useState(false);
+  const [cronologia, setCronologia] = useState(['dashboard']);
+  const [indiceCronologia, setIndiceCronologia] = useState(0);
 
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard' },
-    { id: 'customers', label: 'Clienti' },
+    { id: 'clients', label: 'Clienti' },
     { id: 'products', label: 'Prodotti' },
     { id: 'quotes', label: 'Preventivi' },
     { id: 'contracts', label: 'Contratti' },
@@ -104,22 +102,49 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
     window.open('/vetrina', '_blank');
   };
 
-  const handleBackup = () => {
-    setBackupLoading(true);
-    setMessaggioBackup('');
-    setBackupData('');
+  // Navigazione interna con cronologia
+  const vaiAllaPagina = (paginaId) => {
+    if (paginaId === currentPage) return;
+    const nuovaCronologia = cronologia.slice(0, indiceCronologia + 1);
+    nuovaCronologia.push(paginaId);
+    setCronologia(nuovaCronologia);
+    setIndiceCronologia(nuovaCronologia.length - 1);
+    setCurrentPage(paginaId);
+  };
 
-    fetch(`${API_URL}/api/backup`)
-      .then(res => res.json())
-      .then(data => {
-        setBackupData(JSON.stringify(data, null, 2));
-        setBackupLoading(false);
-        setShowBackupModal(true);
-      })
-      .catch(err => {
-        setMessaggioBackup('Errore nel backup: ' + err.message);
-        setBackupLoading(false);
-      });
+  const vaiIndietro = () => {
+    if (indiceCronologia > 0) {
+      const nuovoIndice = indiceCronologia - 1;
+      setIndiceCronologia(nuovoIndice);
+      setCurrentPage(cronologia[nuovoIndice]);
+    }
+  };
+
+  const vaiAvanti = () => {
+    if (indiceCronologia < cronologia.length - 1) {
+      const nuovoIndice = indiceCronologia + 1;
+      setIndiceCronologia(nuovoIndice);
+      setCurrentPage(cronologia[nuovoIndice]);
+    }
+  };
+
+  const vaiHome = () => {
+    vaiAllaPagina('dashboard');
+  };
+
+  // FUNZIONI BACKUP E RIPRISTINO
+  const handleBackup = () => {
+    const dati = {
+      prodotti: localStorage.getItem('prodotti_catalogo') || '[]',
+      preventivi: localStorage.getItem('preventivi_archivio') || '[]',
+      contratti: localStorage.getItem('contratti_archivio') || '[]',
+      clienti: localStorage.getItem('clienti_archivio') || '[]',
+      negozio: localStorage.getItem('negozio_dati') || '{}',
+      dataBackup: new Date().toISOString()
+    };
+    const json = JSON.stringify(dati, null, 2);
+    setBackupData(json);
+    setShowBackupModal(true);
   };
 
   const handleDownloadBackup = () => {
@@ -146,84 +171,85 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
   const handleRestore = () => {
     setShowRestoreModal(true);
     setRestoreText('');
-    setMessaggioBackup('');
   };
 
   const handleEseguiRipristino = () => {
-    if (!restoreText.trim()) {
-      setMessaggioBackup('Incolla il contenuto del backup');
-      return;
-    }
-
-    setRestoreLoading(true);
-
     try {
       const dati = JSON.parse(restoreText);
-
-      fetch(`${API_URL}/api/restore`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(dati)
-      })
-        .then(res => res.json())
-        .then(data => {
-          if (data.ok) {
-            setMessaggioBackup(`Ripristino completato. Clienti: ${data.contatori?.clienti || 0}, Prodotti: ${data.contatori?.prodotti || 0}, Preventivi: ${data.contatori?.preventivi || 0}, Contratti: ${data.contatori?.contratti || 0}, Agenda: ${data.contatori?.agenda || 0}. La pagina si ricaricera tra 2 secondi.`);
-            setShowRestoreModal(false);
-            setTimeout(() => {
-              window.location.reload();
-            }, 2500);
-          } else {
-            setMessaggioBackup('Errore nel ripristino: ' + (data.error || 'sconosciuto'));
-          }
-          setRestoreLoading(false);
-        })
-        .catch(err => {
-          setMessaggioBackup('Errore: ' + err.message);
-          setRestoreLoading(false);
-        });
+      if (dati.prodotti) localStorage.setItem('prodotti_catalogo', dati.prodotti);
+      if (dati.preventivi) localStorage.setItem('preventivi_archivio', dati.preventivi);
+      if (dati.contratti) localStorage.setItem('contratti_archivio', dati.contratti);
+      if (dati.clienti) localStorage.setItem('clienti_archivio', dati.clienti);
+      if (dati.negozio) localStorage.setItem('negozio_dati', dati.negozio);
+      setMessaggioBackup(`Ripristino completato. Dati del ${dati.dataBackup ? new Date(dati.dataBackup).toLocaleString('it-IT') : 'backup'}. Ricarica la pagina.`);
+      setShowRestoreModal(false);
+      setTimeout(() => {
+        window.location.reload();
+      }, 2500);
     } catch (e) {
       setMessaggioBackup('Errore: il formato del backup non e valido');
-      setRestoreLoading(false);
     }
   };
 
   const renderPage = () => {
     switch (currentPage) {
-      case 'dashboard': return <Dashboard setCurrentPage={setCurrentPage} />;
-      case 'customers': return <Customers />;
+      case 'dashboard': return <Dashboard vaiAllaPagina={vaiAllaPagina} />;
+      case 'clients': return <Clients />;
       case 'products': return <Products />;
       case 'quotes': return <Quotes />;
       case 'contracts': return <Contracts />;
       case 'agenda': return <Agenda />;
       case 'settings': return <Settings />;
       case 'vetrina': return <div style={{padding: '2rem'}}><h2>Vetrina</h2><p>La vetrina pubblica e accessibile all'URL: <a href="/vetrina" target="_blank" style={{color: '#111'}}>/vetrina</a></p></div>;
-      default: return <Dashboard setCurrentPage={setCurrentPage} />;
+      default: return <Dashboard vaiAllaPagina={vaiAllaPagina} />;
     }
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      {/* HEADER CON PULSANTI NAVIGAZIONE */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.8rem 2rem', borderBottom: '1px solid #e5e5e5', background: '#fff' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <button
-            onClick={() => window.history.back()}
-            style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            title="Indietro"
+            onClick={vaiIndietro}
+            disabled={indiceCronologia <= 0}
+            style={{
+              padding: '0.5rem 1rem',
+              background: '#fff',
+              color: indiceCronologia <= 0 ? '#ccc' : '#111',
+              border: '1px solid #111',
+              cursor: indiceCronologia <= 0 ? 'default' : 'pointer',
+              fontSize: '0.75rem',
+              textTransform: 'uppercase',
+              letterSpacing: '0.08em',
+              opacity: indiceCronologia <= 0 ? 0.4 : 1
+            }}
+            title="Torna alla pagina precedente"
           >
             Indietro
           </button>
           <button
-            onClick={() => setCurrentPage('dashboard')}
+            onClick={vaiHome}
             style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            title="Home"
+            title="Torna alla Dashboard"
           >
             Home
           </button>
           <button
-            onClick={() => window.history.forward()}
-            style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            title="Avanti"
+            onClick={vaiAvanti}
+            disabled={indiceCronologia >= cronologia.length - 1}
+            style={{
+              padding: '0.5rem 1rem',
+              background: '#fff',
+              color: indiceCronologia >= cronologia.length - 1 ? '#ccc' : '#111',
+              border: '1px solid #111',
+              cursor: indiceCronologia >= cronologia.length - 1 ? 'default' : 'pointer',
+              fontSize: '0.75rem',
+              textTransform: 'uppercase',
+              letterSpacing: '0.08em',
+              opacity: indiceCronologia >= cronologia.length - 1 ? 0.4 : 1
+            }}
+            title="Vai alla pagina successiva"
           >
             Avanti
           </button>
@@ -234,19 +260,17 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <button
             onClick={handleBackup}
-            disabled={backupLoading}
-            style={{ padding: '0.5rem 1rem', background: '#fff', color: backupLoading ? '#999' : '#111', border: '1px solid #111', cursor: backupLoading ? 'not-allowed' : 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            title="Backup dati dal cloud"
+            style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
+            title="Backup dati"
           >
-            {backupLoading ? 'Backup...' : 'Backup'}
+            Backup
           </button>
           <button
             onClick={handleRestore}
-            disabled={restoreLoading}
-            style={{ padding: '0.5rem 1rem', background: '#fff', color: restoreLoading ? '#999' : '#111', border: '1px solid #111', cursor: restoreLoading ? 'not-allowed' : 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
-            title="Ripristina dati nel cloud"
+            style={{ padding: '0.5rem 1rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}
+            title="Ripristina dati"
           >
-            {restoreLoading ? 'Ripristino...' : 'Ripristino'}
+            Ripristino
           </button>
           <button
             onClick={onLogout}
@@ -257,6 +281,7 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         </div>
       </header>
 
+      {/* MESSAGGIO BACKUP/RIPRISTINO */}
       {messaggioBackup && (
         <div style={{
           padding: '0.8rem 2rem',
@@ -270,12 +295,13 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
       )}
 
       <div style={{ display: 'flex', flex: 1 }}>
+        {/* MENU LATERALE */}
         <aside style={{ width: '220px', borderRight: '1px solid #e5e5e5', padding: '1.5rem 1rem', background: '#f8f8f8' }}>
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             {menuItems.map(item => (
               <button
                 key={item.id}
-                onClick={() => item.id === 'vetrina' ? handleVetrinaClick() : setCurrentPage(item.id)}
+                onClick={() => item.id === 'vetrina' ? handleVetrinaClick() : vaiAllaPagina(item.id)}
                 style={{
                   color: currentPage === item.id ? '#fff' : '#111',
                   backgroundColor: currentPage === item.id ? '#111' : 'transparent',
@@ -293,17 +319,19 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
           </nav>
         </aside>
 
+        {/* CONTENUTO PRINCIPALE */}
         <main style={{ flex: 1, padding: '2rem', overflowX: 'auto' }}>
           {renderPage()}
         </main>
       </div>
 
+      {/* MODAL BACKUP */}
       {showBackupModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ background: '#fff', padding: '2rem', width: '90%', maxWidth: '600px', maxHeight: '80vh', overflow: 'auto', borderRadius: '4px' }}>
-            <h3 style={{ fontFamily: 'serif', marginBottom: '1rem' }}>Backup dei dati (Cloud)</h3>
+            <h3 style={{ fontFamily: 'serif', marginBottom: '1rem' }}>Backup dei dati</h3>
             <p style={{ fontSize: '0.9rem', color: '#555', marginBottom: '1rem' }}>
-              Questo e il backup completo dei dati salvati nel database cloud. Scarica il file JSON e conservalo in un luogo sicuro.
+              Copia il testo qui sotto e salvalo in un file, oppure scarica direttamente il file JSON.
             </p>
             <textarea
               value={backupData}
@@ -325,24 +353,25 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         </div>
       )}
 
+      {/* MODAL RIPRISTINO */}
       {showRestoreModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ background: '#fff', padding: '2rem', width: '90%', maxWidth: '600px', maxHeight: '80vh', overflow: 'auto', borderRadius: '4px' }}>
-            <h3 style={{ fontFamily: 'serif', marginBottom: '1rem' }}>Ripristino dei dati (Cloud)</h3>
+            <h3 style={{ fontFamily: 'serif', marginBottom: '1rem' }}>Ripristino dei dati</h3>
             <p style={{ fontSize: '0.9rem', color: '#555', marginBottom: '1rem' }}>
-              Incolla qui sotto il contenuto del file di backup JSON. <strong style={{color: '#c62828'}}>Attenzione: i dati attuali nel database verranno sostituiti.</strong>
+              Incolla qui sotto il contenuto del file di backup JSON. I dati attuali verranno sostituiti.
             </p>
             <textarea
               value={restoreText}
               onChange={(e) => setRestoreText(e.target.value)}
-              placeholder='{"dataBackup": "...", "negozio": {...}, "prodotti": [...], ...}'
+              placeholder='{"prodotti": [...], "preventivi": [...], ...}'
               style={{ width: '100%', height: '300px', padding: '1rem', border: '1px solid #e0e0e0', fontFamily: 'monospace', fontSize: '0.8rem', boxSizing: 'border-box', resize: 'vertical' }}
             />
             <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem', flexWrap: 'wrap' }}>
-              <button onClick={handleEseguiRipristino} disabled={restoreLoading} style={{ padding: '0.7rem 1.5rem', background: restoreLoading ? '#999' : '#111', color: '#fff', border: 'none', cursor: restoreLoading ? 'not-allowed' : 'pointer', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                {restoreLoading ? 'Ripristino in corso...' : 'Ripristina dati'}
+              <button onClick={handleEseguiRipristino} style={{ padding: '0.7rem 1.5rem', background: '#111', color: '#fff', border: 'none', cursor: 'pointer', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                Ripristina dati
               </button>
-              <button onClick={() => setShowRestoreModal(false)} disabled={restoreLoading} style={{ padding: '0.7rem 1.5rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: restoreLoading ? 'not-allowed' : 'pointer', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              <button onClick={() => setShowRestoreModal(false)} style={{ padding: '0.7rem 1.5rem', background: '#fff', color: '#111', border: '1px solid #111', cursor: 'pointer', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                 Annulla
               </button>
             </div>
@@ -353,9 +382,9 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
   );
 }
 
-function Dashboard({ setCurrentPage }) {
+function Dashboard({ vaiAllaPagina }) {
   const cards = [
-    { id: 'customers', title: 'Clienti', desc: 'Gestione anagrafica' },
+    { id: 'clients', title: 'Clienti', desc: 'Gestione anagrafica' },
     { id: 'products', title: 'Prodotti', desc: 'Catalogo divani' },
     { id: 'quotes', title: 'Preventivi', desc: 'Offerte e contratti' },
     { id: 'contracts', title: 'Contratti', desc: 'Contratti di vendita' },
@@ -371,7 +400,7 @@ function Dashboard({ setCurrentPage }) {
         {cards.map(card => (
           <div
             key={card.id}
-            onClick={() => setCurrentPage(card.id)}
+            onClick={() => vaiAllaPagina(card.id)}
             style={{ padding: '2rem', border: '1px solid #e5e5e5', textAlign: 'center', cursor: 'pointer', transition: 'all 0.3s ease', background: '#fff' }}
             onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#111'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
             onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#e5e5e5'; e.currentTarget.style.transform = 'translateY(0)'; }}
@@ -385,11 +414,11 @@ function Dashboard({ setCurrentPage }) {
   );
 }
 
-function Customers() {
-  const CustomersPage = React.lazy(() => import('./pages/Customers.jsx'));
+function Clients() {
+  const ClientsPage = React.lazy(() => import('./pages/Clients.jsx'));
   return (
     <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
-      <CustomersPage />
+      <ClientsPage />
     </React.Suspense>
   );
 }
