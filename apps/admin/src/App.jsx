@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
+import { Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
 import Customers from './pages/Customers.jsx';
 import Products from './pages/Products.jsx';
 import Quotes from './pages/Quotes.jsx';
@@ -29,11 +29,7 @@ function App() {
     return <Login onLogin={handleLogin} />;
   }
 
-  return (
-    <BrowserRouter>
-      <Layout onLogout={handleLogout} />
-    </BrowserRouter>
-  );
+  return <Layout onLogout={handleLogout} />;
 }
 
 function Login({ onLogin }) {
