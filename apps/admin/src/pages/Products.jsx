@@ -86,16 +86,14 @@ function Products() {
       return;
     }
 
-    const negozio = JSON.parse(localStorage.getItem('negozio_dati') || '{}');
-    const nomeNegozio = negozio.nomeAzienda || 'Il nostro negozio';
-    const urlVetrina = window.location.origin + '/vetrina';
-
-    const messaggio = `Gentile Cliente${nomeCliente ? ' ' + nomeCliente : ''},\n\n` +
+    const messaggio = `Gentile${nomeCliente ? ' ' + nomeCliente : ' Cliente'},\n\n` +
       `come concordato Le invio il link al nostro catalogo divani.\n` +
       `Potra visionare modelli, misure e disponibilita dei tessuti.\n\n` +
-      `${urlVetrina}\n\n` +
+      `${window.location.origin}/vetrina\n\n` +
       `Resto a disposizione per qualsiasi informazione.\n\n` +
-      `Cordiali saluti,\n${nomeNegozio}`;
+      `Cordiali saluti,\n` +
+      `Piero Di Simone Salotti\n` +
+      `Via Cimabue 13, Canicatti (AG)`;
 
     const numeroPulito = numeroWhatsApp.replace(/[^0-9]/g, '');
     const url = `https://wa.me/${numeroPulito}?text=${encodeURIComponent(messaggio)}`;
@@ -143,7 +141,6 @@ function Products() {
     border: '1px solid #111'
   };
 
-  // VISTA LISTA
   if (modalita === 'lista') {
     return (
       <div>
@@ -196,7 +193,6 @@ function Products() {
     );
   }
 
-  // VISTA FORM
   return (
     <div style={{ maxWidth: '900px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
@@ -213,7 +209,6 @@ function Products() {
         </button>
       </div>
 
-      {/* GUIDA CARICAMENTO FOTO */}
       <div style={{ marginBottom: '2rem', border: '1px solid #e0e0e0', borderRadius: '4px', overflow: 'hidden' }}>
         <button
           onClick={() => setGuidaAperta(!guidaAperta)}
@@ -252,7 +247,6 @@ function Products() {
         )}
       </div>
 
-      {/* FORM PRODOTTO */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
         <div>
           <label style={labelStyle}>Nome prodotto *</label>
@@ -291,7 +285,6 @@ function Products() {
         </div>
       </div>
 
-      {/* INVIO WHATSAPP */}
       <div style={{ padding: '1.5rem', background: '#f8f8f8', border: '1px solid #e0e0e0', borderRadius: '4px', marginBottom: '1.5rem' }}>
         <h4 style={{ marginBottom: '1rem', fontSize: '0.95rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Invio catalogo al cliente</h4>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
@@ -312,7 +305,6 @@ function Products() {
         </button>
       </div>
 
-      {/* MESSAGGIO E PULSANTI */}
       {messaggioSalvataggio && (
         <div style={{ padding: '0.8rem', background: messaggioSalvataggio.includes('correttamente') ? '#e8f5e9' : '#ffebee', color: messaggioSalvataggio.includes('correttamente') ? '#2e7d32' : '#c62828', borderRadius: '4px', marginBottom: '1rem', fontSize: '0.9rem' }}>
           {messaggioSalvataggio}
