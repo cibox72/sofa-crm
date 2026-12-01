@@ -152,10 +152,11 @@ export default function Quotes() {
     
     // Intestazione su ogni pagina
     const drawHeader = (data) => {
-      // Logo (se disponibile)
+      // Logo (rileva formato automaticamente)
       if (company.logo_url) {
         try {
-          doc.addImage(company.logo_url, 'PNG', 14, 10, 30, 30);
+          const format = company.logo_url.toLowerCase().includes('.png') ? 'PNG' : 'JPEG';
+          doc.addImage(company.logo_url, format, 14, 10, 30, 30);
         } catch (e) {}
       }
       
@@ -216,7 +217,15 @@ export default function Quotes() {
       doc.text(quote.delivery_address, 14, yPos);
       yPos += 5;
       doc.text(quote.delivery_city || '', 14, yPos);
-      yPos += 10;
+      
+      // Link Maps (testuale, poiché jsPDF non supporta link cliccabili complessi in tutte le versioni, lo scriviamo)
+      if (quote.delivery_city) {
+        const mapsLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(quote.delivery_address + ' ' + quote.delivery_city)}`;
+        doc.setTextColor(0, 0, 255);
+        doc.textWithLink('Apri in Maps', 14, yPos + 5, { url: mapsLink });
+        doc.setTextColor(0);
+      }
+      yPos += 15;
     }
 
     // Descrizione prodotto
@@ -237,9 +246,9 @@ export default function Quotes() {
       body: quote.items.map(item => [
         item.description,
         item.quantity,
-        `€ ${parseFloat(item.unit_price).toFixed(2)}`,
-        `€ ${parseFloat(item.discount).toFixed(2)}`,
-        `€ ${parseFloat(item.total).toFixed(2)}`
+        `EUR ${parseFloat(item.unit_price).toFixed(2)}`,
+        `EUR ${parseFloat(item.discount).toFixed(2)}`,
+        `EUR ${parseFloat(item.total).toFixed(2)}`
       ]),
       theme: 'grid',
       headStyles: { fillColor: [17, 17, 17], textColor: [255, 255, 255], fontStyle: 'bold' },
@@ -260,19 +269,19 @@ export default function Quotes() {
     
     let totalY = finalY;
     doc.text('Subtotale:', pageWidth - 60, totalY);
-    doc.text(`€ ${subtotal.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
+    doc.text(`EUR ${subtotal.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
     totalY += 6;
     
     if (discount > 0) {
       doc.text(`${quote.discount_type === 'percent' ? 'Sconto ' + quote.discount_value + '%' : 'Sconto'}:`, pageWidth - 60, totalY);
-      doc.text(`- € ${discount.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
+      doc.text(`- EUR ${discount.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
       totalY += 6;
     }
     
     doc.setFont(undefined, 'bold');
     doc.setFontSize(12);
     doc.text('TOTALE:', pageWidth - 60, totalY);
-    doc.text(`€ ${finalTotal.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
+    doc.text(`EUR ${finalTotal.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
     totalY += 10;
 
     // Acconto e saldo
@@ -280,12 +289,12 @@ export default function Quotes() {
       doc.setFontSize(10);
       doc.setFont(undefined, 'normal');
       doc.text('Acconto versato:', pageWidth - 60, totalY);
-      doc.text(`€ ${deposit.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
+      doc.text(`EUR ${deposit.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
       totalY += 6;
       
       doc.setFont(undefined, 'bold');
       doc.text('SALDO RIMANENTE:', pageWidth - 60, totalY);
-      doc.text(`€ ${balance.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
+      doc.text(`EUR ${balance.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
       totalY += 6;
       
       if (quote.balance_due_date) {
@@ -295,14 +304,12 @@ export default function Quotes() {
       }
     }
 
-    // Firma
-    if (quote.signature_url) {
-      const signatureY = doc.internal.pageSize.getHeight() - 40;
-      doc.setDrawColor(0);
-      doc.line(pageWidth - 80, signatureY, pageWidth - 14, signatureY);
-      doc.setFontSize(8);
-      doc.text('Firma del cliente', pageWidth - 47, signatureY + 5, { align: 'center' });
-    }
+    // Spazio Firma
+    const signatureY = doc.internal.pageSize.getHeight() - 40;
+    doc.setDrawColor(0);
+    doc.line(pageWidth - 80, signatureY, pageWidth - 14, signatureY);
+    doc.setFontSize(8);
+    doc.text('Firma del cliente', pageWidth - 47, signatureY + 5, { align: 'center' });
 
     // Footer su ogni pagina
     const pageCount = doc.internal.getNumberOfPages();
@@ -396,7 +403,7 @@ export default function Quotes() {
                 <label>Aggiungi Prodotto dal Catalogo</label>
                 <select value={selectedProduct} onChange={e => setSelectedProduct(e.target.value)}>
                   <option value="">Seleziona prodotto...</option>
-                  {products.map(p => <option key={p.id} value={p.id}>{p.name} - € {p.price}</option>)}
+                  {products.map(p => <option key={p.id} value={p.id}>{p.name} - EUR {p.price}</option>)}
                 </select>
               </div>
               <button type="button" onClick={addItem} style={{ marginBottom: 0 }}>Aggiungi</button>
@@ -421,7 +428,7 @@ export default function Quotes() {
                       <td><input type="number" value={item.quantity} onChange={e => updateItem(index, 'quantity', e.target.value)} style={{width: '100%'}} /></td>
                       <td><input type="number" step="0.01" value={item.unit_price} onChange={e => updateItem(index, 'unit_price', e.target.value)} style={{width: '100%'}} /></td>
                       <td><input type="number" step="0.01" value={item.discount} onChange={e => updateItem(index, 'discount', e.target.value)} style={{width: '100%'}} /></td>
-                      <td>€ {parseFloat(item.total).toFixed(2)}</td>
+                      <td>EUR {parseFloat(item.total).toFixed(2)}</td>
                       <td><button type="button" className="secondary" onClick={() => removeItem(index)} style={{color: '#d32f2f', borderColor: '#d32f2f', padding: '0.25rem 0.5rem'}}>X</button></td>
                     </tr>
                   ))}
@@ -439,7 +446,7 @@ export default function Quotes() {
                 <select value={formData.discount_type} onChange={e => setFormData({...formData, discount_type: e.target.value})}>
                   <option value="none">Nessuno</option>
                   <option value="percent">Percentuale (%)</option>
-                  <option value="fixed">Importo Fisso (€)</option>
+                  <option value="fixed">Importo Fisso (EUR)</option>
                 </select>
               </div>
               <div className="form-group">
@@ -454,7 +461,7 @@ export default function Quotes() {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
               <div className="form-group">
-                <label>Acconto (€)</label>
+                <label>Acconto (EUR)</label>
                 <input type="number" step="0.01" value={formData.deposit_amount} onChange={e => setFormData({...formData, deposit_amount: e.target.value})} />
               </div>
               <div className="form-group">
@@ -471,27 +478,27 @@ export default function Quotes() {
             <div style={{ marginTop: '1.5rem', padding: '1rem', background: '#fff', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                 <span>Subtotale:</span>
-                <strong>€ {calculateSubtotal().toFixed(2)}</strong>
+                <strong>EUR {calculateSubtotal().toFixed(2)}</strong>
               </div>
               {calculateDiscount() > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', color: '#d32f2f' }}>
                   <span>Sconto:</span>
-                  <strong>- € {calculateDiscount().toFixed(2)}</strong>
+                  <strong>- EUR {calculateDiscount().toFixed(2)}</strong>
                 </div>
               )}
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '1.1rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.5rem' }}>
                 <span>TOTALE:</span>
-                <strong>€ {calculateFinalTotal().toFixed(2)}</strong>
+                <strong>EUR {calculateFinalTotal().toFixed(2)}</strong>
               </div>
               {parseFloat(formData.deposit_amount) > 0 && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                     <span>Acconto:</span>
-                    <strong>€ {parseFloat(formData.deposit_amount).toFixed(2)}</strong>
+                    <strong>EUR {parseFloat(formData.deposit_amount).toFixed(2)}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.1rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.5rem' }}>
                     <span>SALDO RIMANENTE:</span>
-                    <strong>€ {calculateBalance().toFixed(2)}</strong>
+                    <strong>EUR {calculateBalance().toFixed(2)}</strong>
                   </div>
                 </>
               )}
@@ -545,8 +552,8 @@ export default function Quotes() {
                     {q.status === 'draft' ? 'Bozza' : q.status === 'sent' ? 'Inviato' : 'Contratto'}
                   </span>
                 </td>
-                <td>€ {parseFloat(q.final_total || q.total_amount).toFixed(2)}</td>
-                <td>€ {parseFloat(q.balance_amount || 0).toFixed(2)}</td>
+                <td>EUR {parseFloat(q.final_total || q.total_amount).toFixed(2)}</td>
+                <td>EUR {parseFloat(q.balance_amount || 0).toFixed(2)}</td>
                 <td>
                   {q.status === 'draft' && (
                     <button className="secondary" onClick={() => handleSendWhatsApp(q.id)} style={{ marginRight: '0.5rem', padding: '0.5rem', fontSize: '0.75rem' }}>Invia WhatsApp</button>
