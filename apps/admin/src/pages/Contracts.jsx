@@ -1,37 +1,36 @@
 import React, { useState, useEffect } from 'react';
 
-const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
-
 function Contracts() {
   const [contratti, setContratti] = useState([]);
+  const [clienti, setClienti] = useState([]);
+  const [prodotti, setProdotti] = useState([]);
   const [negozio, setNegozio] = useState({});
   const [modalita, setModalita] = useState('lista');
   const [contrattoCorrente, setContrattoCorrente] = useState(null);
   const [messaggio, setMessaggio] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    Promise.all([
-      fetch(`${API_URL}/api/contratti`).then(r => r.json()),
-      fetch(`${API_URL}/api/negozio`).then(r => r.json())
-    ])
-      .then(([contr, neg]) => {
-        setContratti(contr || []);
-        setNegozio(neg || {});
-        setLoading(false);
-      })
-      .catch(err => {
-        setMessaggio('Errore nel caricamento: ' + err.message);
-        setLoading(false);
-      });
+    const c = localStorage.getItem('contratti_archivio');
+    if (c) setContratti(JSON.parse(c));
+
+    const cl = localStorage.getItem('clienti_archivio');
+    if (cl) setClienti(JSON.parse(cl));
+
+    const pr = localStorage.getItem('prodotti_catalogo');
+    if (pr) setProdotti(JSON.parse(pr));
+
+    const n = localStorage.getItem('negozio_dati');
+    if (n) setNegozio(JSON.parse(n));
   }, []);
 
   const formVuoto = {
     numeroContratto: '',
     dataContratto: new Date().toISOString().split('T')[0],
+    clienteId: '',
     nomeCliente: '',
     telefonoCliente: '',
+    emailCliente: '',
+    indirizzoCliente: '',
     nomeProdotto: '',
     prodottoId: '',
     descrizione: '',
@@ -54,6 +53,43 @@ function Contracts() {
     setMessaggio('');
   };
 
+  const handleSelezionaCliente = (e) => {
+    const id = e.target.value;
+    const cliente = clienti.find(c => c.id === id);
+    if (cliente) {
+      setForm({
+        ...form,
+        clienteId: id,
+        nomeCliente: (cliente.nome || '') + ' ' + (cliente.cognome || ''),
+        telefonoCliente: cliente.telefono || '',
+        emailCliente: cliente.email || '',
+        indirizzoCliente: cliente.indirizzo || ''
+      });
+    } else {
+      setForm({ ...form, clienteId: '', nomeCliente: '', telefonoCliente: '', emailCliente: '', indirizzoCliente: '' });
+    }
+  };
+
+  const handleSelezionaProdotto = (e) => {
+    const id = e.target.value;
+    const prodotto = prodotti.find(p => p.id === id);
+    if (prodotto) {
+      setForm({
+        ...form,
+        prodottoId: id,
+        nomeProdotto: prodotto.nome,
+        descrizione: prodotto.descrizione || '',
+        misure: prodotto.misure || '',
+        tessuto: prodotto.tessuti ? prodotto.tessuti.split(',')[0].trim() : '',
+        colore: prodotto.colori ? prodotto.colori.split(',')[0].trim() : '',
+        accessori: '',
+        prezzo: prodotto.prezzo || ''
+      });
+    } else {
+      setForm({ ...form, prodottoId: '', nomeProdotto: '' });
+    }
+  };
+
   const handleNuovo = () => {
     const anno = new Date().getFullYear();
     const progressivo = (contratti.length + 1).toString().padStart(4, '0');
@@ -63,43 +99,16 @@ function Contracts() {
   };
 
   const handleModifica = (contr) => {
-    setForm({
-      numeroContratto: contr.numero_contratto,
-      dataContratto: contr.data_contratto,
-      nomeCliente: contr.nome_cliente,
-      telefonoCliente: contr.telefono_cliente,
-      nomeProdotto: contr.nome_prodotto,
-      prodottoId: contr.prodotto_id,
-      descrizione: contr.descrizione,
-      misure: contr.misure,
-      tessuto: contr.tessuto,
-      colore: contr.colore,
-      accessori: contr.accessori,
-      prezzo: contr.prezzo,
-      dataConsegna: contr.data_consegna,
-      condizioniPagamento: contr.condizioni_pagamento,
-      garanzia: contr.garanzia,
-      note: contr.note,
-      stato: contr.stato
-    });
-    setContrattoCorrente(contr.numero_contratto);
+    setForm(contr);
+    setContrattoCorrente(contr.numeroContratto);
     setModalita('form');
   };
 
   const handleElimina = (numero) => {
     if (window.confirm('Eliminare questo contratto?')) {
-      setSaving(true);
-      fetch(`${API_URL}/api/contratti/${encodeURIComponent(numero)}`, { method: 'DELETE' })
-        .then(res => res.json())
-        .then(() => {
-          const aggiornati = contratti.filter(c => c.numero_contratto !== numero);
-          setContratti(aggiornati);
-          setSaving(false);
-        })
-        .catch(err => {
-          setMessaggio('Errore: ' + err.message);
-          setSaving(false);
-        });
+      const aggiornati = contratti.filter(c => c.numeroContratto !== numero);
+      setContratti(aggiornati);
+      localStorage.setItem('contratti_archivio', JSON.stringify(aggiornati));
     }
   };
 
@@ -113,99 +122,42 @@ function Contracts() {
       return;
     }
 
-    setSaving(true);
-    const method = contrattoCorrente ? 'PUT' : 'POST';
-    const url = contrattoCorrente
-      ? `${API_URL}/api/contratti/${encodeURIComponent(form.numeroContratto)}`
-      : `${API_URL}/api/contratti`;
+    let aggiornati;
+    if (contrattoCorrente) {
+      aggiornati = contratti.map(c => c.numeroContratto === form.numeroContratto ? form : c);
+    } else {
+      aggiornati = [...contratti, form];
+    }
 
-    const body = {
-      numeroContratto: form.numeroContratto,
-      dataContratto: form.dataContratto,
-      nomeCliente: form.nomeCliente,
-      telefonoCliente: form.telefonoCliente,
-      nomeProdotto: form.nomeProdotto,
-      prodottoId: form.prodottoId,
-      descrizione: form.descrizione,
-      misure: form.misure,
-      tessuto: form.tessuto,
-      colore: form.colore,
-      accessori: form.accessori,
-      prezzo: form.prezzo,
-      dataConsegna: form.dataConsegna,
-      condizioniPagamento: form.condizioniPagamento,
-      garanzia: form.garanzia,
-      note: form.note,
-      stato: form.stato
-    };
-
-    fetch(url, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (data.ok) {
-          fetch(`${API_URL}/api/contratti`)
-            .then(res => res.json())
-            .then(data => {
-              setContratti(data || []);
-              setMessaggio('Contratto salvato correttamente');
-              setSaving(false);
-              setTimeout(() => {
-                setModalita('lista');
-                setMessaggio('');
-              }, 1500);
-            });
-        } else {
-          setMessaggio('Errore nel salvataggio');
-          setSaving(false);
-        }
-      })
-      .catch(err => {
-        setMessaggio('Errore: ' + err.message);
-        setSaving(false);
-      });
+    setContratti(aggiornati);
+    localStorage.setItem('contratti_archivio', JSON.stringify(aggiornati));
+    setMessaggio('Contratto salvato correttamente');
+    setTimeout(() => {
+      setModalita('lista');
+      setMessaggio('');
+    }, 1500);
   };
 
   const handleStampaPDF = (contr) => {
-    const nomeNegozio = negozio.nome_azienda || 'Piero Di Simone Salotti';
+    const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
     const indirizzo = negozio.indirizzo
       ? `${negozio.indirizzo}, ${negozio.cap || ''} ${negozio.citta || ''} ${negozio.provincia || ''}`.replace(/\s+/g, ' ').trim()
       : 'Via Cimabue 13, Canicatti (AG)';
-    const pIva = negozio.p_iva || '';
-    const cf = negozio.codice_fiscale || '';
+    const pIva = negozio.pIva || '';
+    const cf = negozio.codiceFiscale || '';
     const telefono = negozio.telefono || '';
     const email = negozio.email || '';
     const iban = negozio.iban || '';
     const banca = negozio.banca || '';
-    const intestatario = negozio.intestatario_conto || nomeNegozio;
+    const intestatario = negozio.intestatarioConto || nomeNegozio;
     const logo = negozio.logo || '';
-
-    const numero = contr.numero_contratto || contr.numeroContratto;
-    const data = contr.data_contratto || contr.dataContratto;
-    const nomeCliente = contr.nome_cliente || contr.nomeCliente;
-    const telefonoCliente = contr.telefono_cliente || contr.telefonoCliente;
-    const nomeProdotto = contr.nome_prodotto || contr.nomeProdotto;
-    const prodottoId = contr.prodotto_id || contr.prodottoId;
-    const descrizione = contr.descrizione || '';
-    const misure = contr.misure || '';
-    const tessuto = contr.tessuto || '';
-    const colore = contr.colore || '';
-    const accessori = contr.accessori || '';
-    const prezzo = contr.prezzo || '';
-    const dataConsegna = contr.data_consegna || contr.dataConsegna;
-    const condizioniPagamento = contr.condizioni_pagamento || contr.condizioniPagamento;
-    const garanzia = contr.garanzia || '';
-    const note = contr.note || '';
 
     const html = `
       <!DOCTYPE html>
       <html>
       <head>
         <meta charset="utf-8">
-        <title>Contratto ${numero}</title>
+        <title>Contratto ${contr.numeroContratto}</title>
         <style>
           @page { size: A4; margin: 2cm; }
           body { font-family: 'Helvetica', 'Arial', sans-serif; color: #111; font-size: 11pt; line-height: 1.5; margin: 0; padding: 0; }
@@ -256,7 +208,7 @@ function Contracts() {
           <div class="azienda">
             <h1>${nomeNegozio}</h1>
             <p>${indirizzo}</p>
-            ${pIva ? `<p>P.IVA: ${pIva}${cf ? ' - C.F.: ' + cf : ''}</p>` : ''}
+            ${pIva ? `<p>P.IVA: ${pIva} ${cf ? '- C.F.: ' + cf : ''}</p>` : ''}
             ${telefono ? `<p>Tel: ${telefono}</p>` : ''}
             ${email ? `<p>${email}</p>` : ''}
           </div>
@@ -264,7 +216,7 @@ function Contracts() {
 
         <div class="titolo">
           <h2>Contratto di Vendita</h2>
-          <p>N. ${numero} del ${new Date(data).toLocaleDateString('it-IT')}</p>
+          <p>N. ${contr.numeroContratto} del ${new Date(contr.dataContratto).toLocaleDateString('it-IT')}</p>
         </div>
 
         <div class="parti">
@@ -276,8 +228,10 @@ function Contracts() {
           </div>
           <div class="parte">
             <h4>Il Cliente</h4>
-            <p><strong>${nomeCliente}</strong></p>
-            ${telefonoCliente ? `<p>Tel: ${telefonoCliente}</p>` : ''}
+            <p><strong>${contr.nomeCliente}</strong></p>
+            ${contr.indirizzoCliente ? `<p>${contr.indirizzoCliente}</p>` : ''}
+            ${contr.telefonoCliente ? `<p>Tel: ${contr.telefonoCliente}</p>` : ''}
+            ${contr.emailCliente ? `<p>${contr.emailCliente}</p>` : ''}
           </div>
         </div>
 
@@ -287,62 +241,62 @@ function Contracts() {
         </div>
 
         <div style="margin: 1.5rem 0;">
-          <h4 style="font-family: 'Georgia', serif; font-size: 14pt; font-weight: normal; margin: 0 0 0.5rem 0;">${nomeProdotto}</h4>
-          ${prodottoId ? `<p style="font-size: 9pt; color: #888; margin: 0;">Cod. ${prodottoId}</p>` : ''}
+          <h4 style="font-family: 'Georgia', serif; font-size: 14pt; font-weight: normal; margin: 0 0 0.5rem 0;">${contr.nomeProdotto}</h4>
+          ${contr.prodottoId ? `<p style="font-size: 9pt; color: #888; margin: 0;">Cod. ${contr.prodottoId}</p>` : ''}
         </div>
 
         <div class="descrizione">
           <strong>Descrizione tecnica</strong>
-          <p style="margin: 0;">${descrizione || 'Nessuna descrizione disponibile'}</p>
+          <p style="margin: 0;">${contr.descrizione || 'Nessuna descrizione disponibile'}</p>
         </div>
 
         <div class="dettagli">
           <div class="dettaglio">
             <strong>Misure</strong>
-            <span>${misure || '-'}</span>
+            <span>${contr.misure || '-'}</span>
           </div>
           <div class="dettaglio">
             <strong>Tessuto</strong>
-            <span>${tessuto || '-'}</span>
+            <span>${contr.tessuto || '-'}</span>
           </div>
           <div class="dettaglio">
             <strong>Colore</strong>
-            <span>${colore || '-'}</span>
+            <span>${contr.colore || '-'}</span>
           </div>
           <div class="dettaglio">
             <strong>Accessori</strong>
-            <span>${accessori || '-'}</span>
+            <span>${contr.accessori || '-'}</span>
           </div>
         </div>
 
         <div class="condizioni">
           <div class="condizione">
             <h4>Tempi di consegna</h4>
-            <p>La consegna del prodotto avverra entro il <strong>${dataConsegna ? new Date(dataConsegna).toLocaleDateString('it-IT') : '___/___/______'}</strong>, salvo cause di forza maggiore.</p>
+            <p>La consegna del prodotto avverra entro il <strong>${contr.dataConsegna ? new Date(contr.dataConsegna).toLocaleDateString('it-IT') : '___/___/______'}</strong>, salvo cause di forza maggiore.</p>
           </div>
           <div class="condizione">
             <h4>Garanzia</h4>
-            <p>${garanzia || 'Garanzia standard di legge.'}</p>
+            <p>${contr.garanzia || 'Garanzia standard di legge.'}</p>
           </div>
-          ${note ? `
+          ${contr.note ? `
           <div class="condizione">
             <h4>Note aggiuntive</h4>
-            <p>${note}</p>
+            <p>${contr.note}</p>
           </div>
           ` : ''}
         </div>
 
-        ${prezzo ? `
+        ${contr.prezzo ? `
           <div class="prezzo-box">
             <p>Corrispettivo totale concordato</p>
-            <p class="totale">Euro ${prezzo}</p>
+            <p class="totale">Euro ${contr.prezzo}</p>
             <p style="font-size: 8pt; margin-top: 0.5rem;">IVA esclusa / inclusa secondo regime fiscale</p>
           </div>
         ` : ''}
 
         <div class="pagamento-box">
           <h4>Condizioni di pagamento</h4>
-          <p>${condizioniPagamento}</p>
+          <p>${contr.condizioniPagamento}</p>
           ${iban ? `
             <p style="font-size: 9pt; margin-top: 0.5rem; font-weight: normal; color: #555;">
               Coordinate bancarie: ${banca}<br>
@@ -420,10 +374,6 @@ function Contracts() {
     border: '1px solid #111'
   };
 
-  if (loading) {
-    return <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>Caricamento contratti...</div>;
-  }
-
   if (modalita === 'lista') {
     return (
       <div>
@@ -456,16 +406,16 @@ function Contracts() {
               </thead>
               <tbody>
                 {contratti.map(c => (
-                  <tr key={c.numero_contratto} style={{ borderBottom: '1px solid #eee' }}>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{c.numero_contratto}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(c.data_contratto).toLocaleDateString('it-IT')}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{c.nome_cliente}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.nome_prodotto}</td>
+                  <tr key={c.numeroContratto} style={{ borderBottom: '1px solid #eee' }}>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{c.numeroContratto}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(c.dataContratto).toLocaleDateString('it-IT')}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{c.nomeCliente}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.nomeProdotto}</td>
                     <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.prezzo ? `Euro ${c.prezzo}` : '-'}</td>
                     <td style={{ padding: '0.8rem', textAlign: 'right' }}>
                       <button onClick={() => handleModifica(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
                       <button onClick={() => handleStampaPDF(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
-                      <button onClick={() => handleElimina(c.numero_contratto)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
+                      <button onClick={() => handleElimina(c.numeroContratto)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
                     </td>
                   </tr>
                 ))}
@@ -500,6 +450,18 @@ function Contracts() {
           <label style={labelStyle}>Data consegna prevista</label>
           <input type="date" name="dataConsegna" value={form.dataConsegna} onChange={handleChange} style={inputStyle} />
         </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Cliente dall'archivio</label>
+          <select name="clienteId" value={form.clienteId} onChange={handleSelezionaCliente} style={inputStyle}>
+            <option value="">-- Seleziona un cliente --</option>
+            {clienti.map(c => (
+              <option key={c.id} value={c.id}>{c.id} - {c.nome} {c.cognome}</option>
+            ))}
+          </select>
+          <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
+            Selezionando un cliente, i campi sottostanti verranno pre-compilati. Potrai modificarli liberamente.
+          </p>
+        </div>
         <div>
           <label style={labelStyle}>Nome cliente *</label>
           <input type="text" name="nomeCliente" value={form.nomeCliente} onChange={handleChange} placeholder="Es. Mario Rossi" style={inputStyle} />
@@ -507,6 +469,26 @@ function Contracts() {
         <div>
           <label style={labelStyle}>Telefono cliente</label>
           <input type="text" name="telefonoCliente" value={form.telefonoCliente} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Email cliente</label>
+          <input type="email" name="emailCliente" value={form.emailCliente} onChange={handleChange} placeholder="Es. mario@email.it" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Indirizzo cliente</label>
+          <input type="text" name="indirizzoCliente" value={form.indirizzoCliente} onChange={handleChange} placeholder="Es. Via Roma 123" style={inputStyle} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Prodotto dall'archivio</label>
+          <select name="prodottoId" value={form.prodottoId} onChange={handleSelezionaProdotto} style={inputStyle}>
+            <option value="">-- Seleziona un prodotto --</option>
+            {prodotti.map(p => (
+              <option key={p.id} value={p.id}>{p.id} - {p.nome}</option>
+            ))}
+          </select>
+          <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
+            Selezionando un prodotto, i campi sottostanti verranno pre-compilati. Potrai modificarli liberamente.
+          </p>
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>Nome prodotto *</label>
@@ -564,9 +546,7 @@ function Contracts() {
       )}
 
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-        <button onClick={handleSalva} style={buttonStyle} disabled={saving}>
-          {saving ? 'Salvataggio...' : 'Salva contratto'}
-        </button>
+        <button onClick={handleSalva} style={buttonStyle}>Salva contratto</button>
         <button onClick={() => handleStampaPDF(form)} style={buttonSecondaryStyle}>Anteprima PDF</button>
         <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Annulla</button>
       </div>
