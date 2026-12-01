@@ -1,230 +1,417 @@
 import React, { useState, useEffect } from 'react';
 
-const API_BASE = '/api/admin';
-const AUTH_HEADERS = {
-  'Content-Type': 'application/json',
-  'Authorization': 'Basic ' + btoa('admin:AcquA')
-};
+const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
 
-export default function Customers() {
-  const [customers, setCustomers] = useState([]);
-  const [showForm, setShowForm] = useState(false);
-  const [editingCustomer, setEditingCustomer] = useState(null);
-  const [formData, setFormData] = useState({
-    name: '', surname: '', email: '', phone: '', address: '', city: '', notes: ''
-  });
+function Customers() {
+  const [clienti, setClienti] = useState([]);
+  const [modalita, setModalita] = useState('lista');
+  const [clienteCorrente, setClienteCorrente] = useState(null);
+  const [messaggio, setMessaggio] = useState('');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [ricerca, setRicerca] = useState('');
+  const [filtroTipo, setFiltroTipo] = useState('tutti');
 
   useEffect(() => {
-    fetchCustomers();
+    fetch(`${API_URL}/api/clienti`)
+      .then(res => res.json())
+      .then(data => {
+        setClienti(data || []);
+        setLoading(false);
+      })
+      .catch(err => {
+        setMessaggio('Errore nel caricamento: ' + err.message);
+        setLoading(false);
+      });
   }, []);
 
-  const fetchCustomers = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_BASE}/customers`, { headers: AUTH_HEADERS });
-      if (res.ok) {
-        const data = await res.json();
-        setCustomers(data);
-      }
-    } catch (err) {
-      console.error('Errore caricamento clienti:', err);
-    } finally {
-      setLoading(false);
-    }
+  const formVuoto = {
+    id: '',
+    tipo: 'privato',
+    nome: '',
+    cognome: '',
+    azienda: '',
+    codiceFiscale: '',
+    pIva: '',
+    indirizzo: '',
+    citta: '',
+    cap: '',
+    provincia: '',
+    telefono: '',
+    email: '',
+    note: ''
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const url = editingCustomer 
-      ? `${API_BASE}/customers/${editingCustomer.id}`
-      : `${API_BASE}/customers`;
-    const method = editingCustomer ? 'PUT' : 'POST';
-    
-    try {
-      const res = await fetch(url, {
-        method,
-        headers: AUTH_HEADERS,
-        body: JSON.stringify(formData)
-      });
-      
-      if (res.ok) {
-        setShowForm(false);
-        setEditingCustomer(null);
-        setFormData({ name: '', surname: '', email: '', phone: '', address: '', city: '', notes: '' });
-        fetchCustomers();
-      }
-    } catch (err) {
-      console.error('Errore salvataggio:', err);
-    }
+  const [form, setForm] = useState(formVuoto);
+
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+    setMessaggio('');
   };
 
-  const handleEdit = (customer) => {
-    setEditingCustomer(customer);
-    setFormData({
-      name: customer.name,
-      surname: customer.surname,
-      email: customer.email || '',
-      phone: customer.phone || '',
-      address: customer.address || '',
-      city: customer.city || '',
-      notes: customer.notes || ''
+  const handleNuovo = () => {
+    setForm({ ...formVuoto, id: 'CLI-' + Date.now().toString().slice(-6) });
+    setClienteCorrente(null);
+    setModalita('form');
+  };
+
+  const handleModifica = (cli) => {
+    setForm({
+      id: cli.id,
+      tipo: cli.tipo || 'privato',
+      nome: cli.nome || '',
+      cognome: cli.cognome || '',
+      azienda: cli.azienda || '',
+      codiceFiscale: cli.codice_fiscale || '',
+      pIva: cli.p_iva || '',
+      indirizzo: cli.indirizzo || '',
+      citta: cli.citta || '',
+      cap: cli.cap || '',
+      provincia: cli.provincia || '',
+      telefono: cli.telefono || '',
+      email: cli.email || '',
+      note: cli.note || ''
     });
-    setShowForm(true);
+    setClienteCorrente(cli.id);
+    setModalita('form');
   };
 
-  const handleDelete = async (id) => {
-    if (window.confirm('Sei sicuro di voler eliminare questo cliente?')) {
-      try {
-        const res = await fetch(`${API_BASE}/customers/${id}`, {
-          method: 'DELETE',
-          headers: AUTH_HEADERS
+  const handleElimina = (id) => {
+    if (window.confirm('Eliminare questo cliente?')) {
+      setSaving(true);
+      fetch(`${API_URL}/api/clienti/${id}`, { method: 'DELETE' })
+        .then(res => res.json())
+        .then(() => {
+          const aggiornati = clienti.filter(c => c.id !== id);
+          setClienti(aggiornati);
+          setSaving(false);
+        })
+        .catch(err => {
+          setMessaggio('Errore: ' + err.message);
+          setSaving(false);
         });
-        if (res.ok) fetchCustomers();
-      } catch (err) {
-        console.error('Errore eliminazione:', err);
-      }
     }
   };
 
-  const resetForm = () => {
-    setShowForm(false);
-    setEditingCustomer(null);
-    setFormData({ name: '', surname: '', email: '', phone: '', address: '', city: '', notes: '' });
+  const handleSalva = () => {
+    if (!form.nome.trim()) {
+      setMessaggio('Inserire almeno il nome');
+      return;
+    }
+
+    setSaving(true);
+    const method = clienteCorrente ? 'PUT' : 'POST';
+    const url = clienteCorrente
+      ? `${API_URL}/api/clienti/${form.id}`
+      : `${API_URL}/api/clienti`;
+
+    fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(form)
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data.ok) {
+          fetch(`${API_URL}/api/clienti`)
+            .then(res => res.json())
+            .then(data => {
+              setClienti(data || []);
+              setMessaggio('Cliente salvato correttamente');
+              setSaving(false);
+              setTimeout(() => {
+                setModalita('lista');
+                setMessaggio('');
+              }, 1500);
+            });
+        } else {
+          setMessaggio('Errore nel salvataggio');
+          setSaving(false);
+        }
+      })
+      .catch(err => {
+        setMessaggio('Errore: ' + err.message);
+        setSaving(false);
+      });
+  };
+
+  const handleInviaWhatsApp = (cli) => {
+    if (!cli.telefono) {
+      setMessaggio('Il cliente non ha un numero di telefono');
+      return;
+    }
+    const nomeCompleto = cli.tipo === 'azienda' ? (cli.azienda || cli.nome) : `${cli.nome} ${cli.cognome || ''}`.trim();
+    const messaggio = `Gentile ${nomeCompleto},\n\n` +
+      `La contattiamo per conto di Piero Di Simone Salotti.\n` +
+      `Restiamo a disposizione per qualsiasi informazione.\n\n` +
+      `Cordiali saluti`;
+    const numeroPulito = cli.telefono.replace(/[^0-9]/g, '');
+    window.open(`https://wa.me/${numeroPulito}?text=${encodeURIComponent(messaggio)}`, '_blank');
+  };
+
+  const handleInviaEmail = (cli) => {
+    if (!cli.email) {
+      setMessaggio('Il cliente non ha un indirizzo email');
+      return;
+    }
+    const nomeCompleto = cli.tipo === 'azienda' ? (cli.azienda || cli.nome) : `${cli.nome} ${cli.cognome || ''}`.trim();
+    const subject = encodeURIComponent(`Contatto da Piero Di Simone Salotti`);
+    const body = encodeURIComponent(`Gentile ${nomeCompleto},\n\nLa contattiamo per conto di Piero Di Simone Salotti.\n\nCordiali saluti`);
+    window.open(`mailto:${cli.email}?subject=${subject}&body=${body}`, '_blank');
+  };
+
+  const clientiFiltrati = clienti.filter(c => {
+    const matchRicerca = ricerca === '' ||
+      (c.nome || '').toLowerCase().includes(ricerca.toLowerCase()) ||
+      (c.cognome || '').toLowerCase().includes(ricerca.toLowerCase()) ||
+      (c.azienda || '').toLowerCase().includes(ricerca.toLowerCase()) ||
+      (c.email || '').toLowerCase().includes(ricerca.toLowerCase()) ||
+      (c.telefono || '').includes(ricerca);
+    const matchTipo = filtroTipo === 'tutti' || c.tipo === filtroTipo;
+    return matchRicerca && matchTipo;
+  });
+
+  const tipoLabel = {
+    privato: { bg: '#e3f2fd', color: '#1565c0', testo: 'Privato' },
+    azienda: { bg: '#fff3e0', color: '#e65100', testo: 'Azienda' }
+  };
+
+  const inputStyle = {
+    width: '100%',
+    padding: '0.7rem',
+    border: '1px solid #e0e0e0',
+    borderRadius: '4px',
+    fontSize: '0.9rem',
+    fontFamily: 'inherit',
+    boxSizing: 'border-box',
+    background: '#fff'
+  };
+
+  const labelStyle = {
+    display: 'block',
+    fontSize: '0.75rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    color: '#555',
+    marginBottom: '0.4rem',
+    fontWeight: '500'
+  };
+
+  const buttonStyle = {
+    padding: '0.7rem 1.5rem',
+    background: '#111',
+    color: '#fff',
+    border: 'none',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    fontSize: '0.8rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    marginRight: '0.5rem'
+  };
+
+  const buttonSecondaryStyle = {
+    ...buttonStyle,
+    background: '#fff',
+    color: '#111',
+    border: '1px solid #111'
   };
 
   if (loading) {
-    return <div style={{ textAlign: 'center', padding: '3rem' }}>Caricamento...</div>;
+    return <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>Caricamento clienti...</div>;
+  }
+
+  if (modalita === 'lista') {
+    return (
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
+          <div>
+            <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Clienti</h2>
+            <p style={{ color: '#666', fontSize: '0.9rem' }}>
+              {clientiFiltrati.length} {clientiFiltrati.length === 1 ? 'cliente' : 'clienti'} {filtroTipo !== 'tutti' ? `(${tipoLabel[filtroTipo]?.testo})` : 'registrati'}
+            </p>
+          </div>
+          <button onClick={handleNuovo} style={buttonStyle}>Nuovo cliente</button>
+        </div>
+
+        <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+          <input
+            type="text"
+            value={ricerca}
+            onChange={(e) => setRicerca(e.target.value)}
+            placeholder="Cerca per nome, cognome, azienda, email, telefono..."
+            style={{ flex: 1, minWidth: '250px', padding: '0.7rem', border: '1px solid #e0e0e0', borderRadius: '4px', fontSize: '0.9rem' }}
+          />
+          <select
+            value={filtroTipo}
+            onChange={(e) => setFiltroTipo(e.target.value)}
+            style={{ padding: '0.7rem', border: '1px solid #e0e0e0', borderRadius: '4px', fontSize: '0.9rem', background: '#fff' }}
+          >
+            <option value="tutti">Tutti i tipi</option>
+            <option value="privato">Privati</option>
+            <option value="azienda">Aziende</option>
+          </select>
+        </div>
+
+        {clientiFiltrati.length === 0 ? (
+          <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
+            {clienti.length === 0 ? 'Nessun cliente registrato. Clicca "Nuovo cliente" per iniziare.' : 'Nessun cliente corrisponde ai filtri applicati.'}
+          </div>
+        ) : (
+          <div style={{ border: '1px solid #e5e5e5' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Tipo</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Nome</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Contatti</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Citta</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
+                </tr>
+              </thead>
+              <tbody>
+                {clientiFiltrati.map(c => {
+                  const nomeVisualizzato = c.tipo === 'azienda'
+                    ? (c.azienda || c.nome)
+                    : `${c.nome} ${c.cognome || ''}`.trim();
+                  return (
+                    <tr key={c.id} style={{ borderBottom: '1px solid #eee' }}>
+                      <td style={{ padding: '0.8rem' }}>
+                        <span style={{
+                          padding: '0.2rem 0.6rem',
+                          background: tipoLabel[c.tipo]?.bg || '#f5f5f5',
+                          color: tipoLabel[c.tipo]?.color || '#666',
+                          fontSize: '0.75rem',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.05em',
+                          borderRadius: '3px'
+                        }}>
+                          {tipoLabel[c.tipo]?.testo || c.tipo}
+                        </span>
+                      </td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{nomeVisualizzato}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem', color: '#666' }}>
+                        {c.telefono && <div>{c.telefono}</div>}
+                        {c.email && <div style={{ fontSize: '0.8rem' }}>{c.email}</div>}
+                        {!c.telefono && !c.email && '-'}
+                      </td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem', color: '#666' }}>{c.citta || '-'}</td>
+                      <td style={{ padding: '0.8rem', textAlign: 'right' }}>
+                        {c.telefono && (
+                          <button onClick={() => handleInviaWhatsApp(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', marginRight: '0.3rem' }} title="WhatsApp">WA</button>
+                        )}
+                        {c.email && (
+                          <button onClick={() => handleInviaEmail(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', marginRight: '0.3rem' }} title="Email">@</button>
+                        )}
+                        <button onClick={() => handleModifica(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', marginRight: '0.3rem' }}>Modifica</button>
+                        <button onClick={() => handleElimina(c.id)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (
-    <div>
+    <div style={{ maxWidth: '900px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-        <h2>Anagrafica Clienti</h2>
-        <button onClick={() => { setShowForm(true); resetForm(); }}>
-          + Nuovo Cliente
-        </button>
+        <div>
+          <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>
+            {clienteCorrente ? 'Modifica cliente' : 'Nuovo cliente'}
+          </h2>
+          <p style={{ color: '#666', fontSize: '0.9rem' }}>
+            Codice: <strong style={{ fontFamily: 'monospace' }}>{form.id}</strong>
+          </p>
+        </div>
+        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Torna alla lista</button>
       </div>
 
-      {showForm && (
-        <div style={{ background: 'var(--bg-secondary)', padding: '2rem', marginBottom: '2rem', border: '1px solid var(--border-color)' }}>
-          <h3 style={{ marginBottom: '1.5rem' }}>{editingCustomer ? 'Modifica Cliente' : 'Nuovo Cliente'}</h3>
-          <form onSubmit={handleSubmit}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div className="form-group">
-                <label>Nome *</label>
-                <input 
-                  type="text" 
-                  value={formData.name} 
-                  onChange={e => setFormData({...formData, name: e.target.value})} 
-                  required 
-                />
-              </div>
-              <div className="form-group">
-                <label>Cognome *</label>
-                <input 
-                  type="text" 
-                  value={formData.surname} 
-                  onChange={e => setFormData({...formData, surname: e.target.value})} 
-                  required 
-                />
-              </div>
-              <div className="form-group">
-                <label>Email</label>
-                <input 
-                  type="email" 
-                  value={formData.email} 
-                  onChange={e => setFormData({...formData, email: e.target.value})} 
-                />
-              </div>
-              <div className="form-group">
-                <label>Telefono</label>
-                <input 
-                  type="tel" 
-                  value={formData.phone} 
-                  onChange={e => setFormData({...formData, phone: e.target.value})} 
-                />
-              </div>
-              <div className="form-group">
-                <label>Indirizzo</label>
-                <input 
-                  type="text" 
-                  value={formData.address} 
-                  onChange={e => setFormData({...formData, address: e.target.value})} 
-                />
-              </div>
-              <div className="form-group">
-                <label>Città</label>
-                <input 
-                  type="text" 
-                  value={formData.city} 
-                  onChange={e => setFormData({...formData, city: e.target.value})} 
-                />
-              </div>
-            </div>
-            <div className="form-group" style={{ marginTop: '1rem' }}>
-              <label>Note</label>
-              <textarea 
-                value={formData.notes} 
-                onChange={e => setFormData({...formData, notes: e.target.value})} 
-                rows="3" 
-              />
-            </div>
-            <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
-              <button type="submit">{editingCustomer ? 'Aggiorna' : 'Salva'}</button>
-              <button type="button" className="secondary" onClick={resetForm}>Annulla</button>
-            </div>
-          </form>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
+        <div>
+          <label style={labelStyle}>Tipo *</label>
+          <select name="tipo" value={form.tipo} onChange={handleChange} style={inputStyle}>
+            <option value="privato">Privato</option>
+            <option value="azienda">Azienda</option>
+          </select>
+        </div>
+        <div>
+          <label style={labelStyle}>{form.tipo === 'azienda' ? 'Nome Azienda *' : 'Nome *'}</label>
+          <input type="text" name="nome" value={form.nome} onChange={handleChange} placeholder={form.tipo === 'azienda' ? 'Es. Sofa Design S.r.l.' : 'Es. Mario'} style={inputStyle} />
+        </div>
+        {form.tipo === 'privato' && (
+          <div>
+            <label style={labelStyle}>Cognome</label>
+            <input type="text" name="cognome" value={form.cognome} onChange={handleChange} placeholder="Es. Rossi" style={inputStyle} />
+          </div>
+        )}
+        {form.tipo === 'azienda' && (
+          <div>
+            <label style={labelStyle}>Partita IVA</label>
+            <input type="text" name="pIva" value={form.pIva} onChange={handleChange} placeholder="01234567890" style={inputStyle} />
+          </div>
+        )}
+        <div>
+          <label style={labelStyle}>Codice Fiscale</label>
+          <input type="text" name="codiceFiscale" value={form.codiceFiscale} onChange={handleChange} placeholder="RSSMRA80A01H501U" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Telefono</label>
+          <input type="text" name="telefono" value={form.telefono} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Email</label>
+          <input type="email" name="email" value={form.email} onChange={handleChange} placeholder="esempio@email.it" style={inputStyle} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Indirizzo</label>
+          <input type="text" name="indirizzo" value={form.indirizzo} onChange={handleChange} placeholder="Via Roma 123" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Citta</label>
+          <input type="text" name="citta" value={form.citta} onChange={handleChange} placeholder="Canicatti" style={inputStyle} />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div>
+            <label style={labelStyle}>CAP</label>
+            <input type="text" name="cap" value={form.cap} onChange={handleChange} placeholder="92024" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Provincia</label>
+            <input type="text" name="provincia" value={form.provincia} onChange={handleChange} placeholder="AG" style={inputStyle} />
+          </div>
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Note</label>
+          <textarea name="note" value={form.note} onChange={handleChange} rows="3" placeholder="Note sul cliente..." style={{ ...inputStyle, resize: 'vertical' }} />
+        </div>
+      </div>
+
+      {messaggio && (
+        <div style={{
+          padding: '0.8rem',
+          background: messaggio.includes('correttamente') ? '#e8f5e9' : '#ffebee',
+          color: messaggio.includes('correttamente') ? '#2e7d32' : '#c62828',
+          borderRadius: '4px',
+          marginBottom: '1rem',
+          fontSize: '0.9rem'
+        }}>
+          {messaggio}
         </div>
       )}
 
-      {customers.length === 0 ? (
-        <p style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>
-          Nessun cliente registrato. Clicca "Nuovo Cliente" per iniziare.
-        </p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Nome</th>
-              <th>Cognome</th>
-              <th>Email</th>
-              <th>Telefono</th>
-              <th>Città</th>
-              <th>Azioni</th>
-            </tr>
-          </thead>
-          <tbody>
-            {customers.map(c => (
-              <tr key={c.id}>
-                <td><strong>{c.customer_code}</strong></td>
-                <td>{c.name}</td>
-                <td>{c.surname}</td>
-                <td>{c.email || '-'}</td>
-                <td>{c.phone || '-'}</td>
-                <td>{c.city || '-'}</td>
-                <td>
-                  <button 
-                    className="secondary" 
-                    onClick={() => handleEdit(c)} 
-                    style={{ marginRight: '0.5rem', padding: '0.5rem 1rem', fontSize: '0.75rem' }}
-                  >
-                    Modifica
-                  </button>
-                  <button 
-                    className="secondary" 
-                    onClick={() => handleDelete(c.id)} 
-                    style={{ padding: '0.5rem 1rem', fontSize: '0.75rem', color: '#d32f2f', borderColor: '#d32f2f' }}
-                  >
-                    Elimina
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <button onClick={handleSalva} style={buttonStyle} disabled={saving}>
+          {saving ? 'Salvataggio...' : 'Salva cliente'}
+        </button>
+        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Annulla</button>
+      </div>
     </div>
   );
 }
+
+export default Customers;
