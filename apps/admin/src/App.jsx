@@ -168,7 +168,7 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         .then(res => res.json())
         .then(data => {
           if (data.ok) {
-            setMessaggioBackup(`Ripristino completato. Prodotti: ${data.contatori?.prodotti || 0}, Preventivi: ${data.contatori?.preventivi || 0}, Contratti: ${data.contatori?.contratti || 0}, Agenda: ${data.contatori?.agenda || 0}. La pagina si ricaricera tra 2 secondi.`);
+            setMessaggioBackup(`Ripristino completato. Clienti: ${data.contatori?.clienti || 0}, Prodotti: ${data.contatori?.prodotti || 0}, Preventivi: ${data.contatori?.preventivi || 0}, Contratti: ${data.contatori?.contratti || 0}, Agenda: ${data.contatori?.agenda || 0}. La pagina si ricaricera tra 2 secondi.`);
             setShowRestoreModal(false);
             setTimeout(() => {
               window.location.reload();
@@ -191,7 +191,7 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
   const renderPage = () => {
     switch (currentPage) {
       case 'dashboard': return <Dashboard setCurrentPage={setCurrentPage} />;
-      case 'customers': return <div style={{padding: '2rem'}}><h2>Clienti</h2><p>Pagina in costruzione</p></div>;
+      case 'customers': return <Customers />;
       case 'products': return <Products />;
       case 'quotes': return <Quotes />;
       case 'contracts': return <Contracts />;
@@ -382,6 +382,15 @@ function Dashboard({ setCurrentPage }) {
         ))}
       </div>
     </div>
+  );
+}
+
+function Customers() {
+  const CustomersPage = React.lazy(() => import('./pages/Customers.jsx'));
+  return (
+    <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
+      <CustomersPage />
+    </React.Suspense>
   );
 }
 
