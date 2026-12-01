@@ -1,570 +1,539 @@
 import React, { useState, useEffect } from 'react';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 
-const API_BASE = '/api/admin';
-const AUTH_HEADERS = {
-  'Authorization': 'Basic ' + btoa('admin:AcquA'),
-  'Content-Type': 'application/json'
-};
-
-export default function Quotes() {
-  const [quotes, setQuotes] = useState([]);
-  const [customers, setCustomers] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [company, setCompany] = useState({});
-  const [showForm, setShowForm] = useState(false);
-  const [loading, setLoading] = useState(true);
-  
-  const [formData, setFormData] = useState({
-    customer_id: '', notes: '',
-    delivery_address: '', delivery_city: '', delivery_notes: '',
-    product_description: '',
-    discount_type: 'none', discount_value: 0, coupon_code: '',
-    deposit_amount: 0, deposit_date: '', balance_due_date: ''
-  });
-  const [items, setItems] = useState([]);
-  const [selectedProduct, setSelectedProduct] = useState('');
+function Quotes() {
+  const [preventivi, setPreventivi] = useState([]);
+  const [prodotti, setProdotti] = useState([]);
+  const [negozio, setNegozio] = useState({});
+  const [modalita, setModalita] = useState('lista');
+  const [preventivoCorrente, setPreventivoCorrente] = useState(null);
+  const [messaggio, setMessaggio] = useState('');
+  const [numeroWhatsApp, setNumeroWhatsApp] = useState('');
 
   useEffect(() => {
-    fetchData();
+    const p = localStorage.getItem('preventivi_archivio');
+    if (p) setPreventivi(JSON.parse(p));
+
+    const pr = localStorage.getItem('prodotti_catalogo');
+    if (pr) setProdotti(JSON.parse(pr));
+
+    const n = localStorage.getItem('negozio_dati');
+    if (n) setNegozio(JSON.parse(n));
   }, []);
 
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const [qRes, cRes, pRes, compRes] = await Promise.all([
-        fetch(`${API_BASE}/quotes`, { headers: AUTH_HEADERS }),
-        fetch(`${API_BASE}/customers`, { headers: AUTH_HEADERS }),
-        fetch(`${API_BASE}/products`, { headers: AUTH_HEADERS }),
-        fetch(`${API_BASE}/company`, { headers: AUTH_HEADERS })
-      ]);
-      if (qRes.ok) setQuotes(await qRes.json());
-      if (cRes.ok) setCustomers(await cRes.json());
-      if (pRes.ok) setProducts(await pRes.json());
-      if (compRes.ok) setCompany(await compRes.json());
-    } catch (err) {
-      console.error('Errore caricamento dati:', err);
-    } finally {
-      setLoading(false);
+  const formVuoto = {
+    numero: '',
+    data: new Date().toISOString().split('T')[0],
+    nomeCliente: '',
+    telefonoCliente: '',
+    prodottoId: '',
+    nomeProdotto: '',
+    descrizione: '',
+    misure: '',
+    tessuto: '',
+    colore: '',
+    accessori: '',
+    prezzo: '',
+    note: '',
+    stato: 'bozza'
+  };
+
+  const [form, setForm] = useState(formVuoto);
+
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+    setMessaggio('');
+  };
+
+  const handleSelezionaProdotto = (e) => {
+    const id = e.target.value;
+    const prodotto = prodotti.find(p => p.id === id);
+    if (prodotto) {
+      setForm({
+        ...form,
+        prodottoId: id,
+        nomeProdotto: prodotto.nome,
+        descrizione: prodotto.descrizione || '',
+        misure: prodotto.misure || '',
+        tessuto: prodotto.tessuti ? prodotto.tessuti.split(',')[0].trim() : '',
+        colore: prodotto.colori ? prodotto.colori.split(',')[0].trim() : '',
+        accessori: '',
+        prezzo: prodotto.prezzo || ''
+      });
+    } else {
+      setForm({ ...form, prodottoId: '', nomeProdotto: '' });
     }
   };
 
-  const addItem = () => {
-    const product = products.find(p => p.id === parseInt(selectedProduct));
-    if (!product) return;
-    setItems([...items, {
-      product_id: product.id,
-      description: product.name,
-      quantity: 1,
-      unit_price: product.price,
-      discount: 0,
-      total: product.price
-    }]);
-    setSelectedProduct('');
+  const generaNumero = () => {
+    const anno = new Date().getFullYear();
+    const progressivo = (preventivi.length + 1).toString().padStart(4, '0');
+    return `PRE-${anno}-${progressivo}`;
   };
 
-  const updateItem = (index, field, value) => {
-    const newItems = [...items];
-    newItems[index][field] = value;
-    const qty = parseFloat(newItems[index].quantity) || 0;
-    const price = parseFloat(newItems[index].unit_price) || 0;
-    const disc = parseFloat(newItems[index].discount) || 0;
-    newItems[index].total = (qty * price) - disc;
-    setItems(newItems);
+  const handleNuovo = () => {
+    setForm({ ...formVuoto, numero: generaNumero() });
+    setPreventivoCorrente(null);
+    setModalita('form');
+    setNumeroWhatsApp('');
   };
 
-  const removeItem = (index) => {
-    setItems(items.filter((_, i) => i !== index));
+  const handleModifica = (prev) => {
+    setForm(prev);
+    setPreventivoCorrente(prev.numero);
+    setModalita('form');
+    setNumeroWhatsApp('');
   };
 
-  const calculateSubtotal = () => items.reduce((sum, item) => sum + (parseFloat(item.total) || 0), 0);
-
-  const calculateDiscount = () => {
-    const subtotal = calculateSubtotal();
-    if (formData.discount_type === 'percent') {
-      return subtotal * (parseFloat(formData.discount_value) / 100);
-    } else if (formData.discount_type === 'fixed') {
-      return parseFloat(formData.discount_value) || 0;
+  const handleElimina = (numero) => {
+    if (window.confirm('Eliminare questo preventivo?')) {
+      const aggiornati = preventivi.filter(p => p.numero !== numero);
+      setPreventivi(aggiornati);
+      localStorage.setItem('preventivi_archivio', JSON.stringify(aggiornati));
     }
-    return 0;
   };
 
-  const calculateFinalTotal = () => calculateSubtotal() - calculateDiscount();
-
-  const calculateBalance = () => {
-    const finalTotal = calculateFinalTotal();
-    const deposit = parseFloat(formData.deposit_amount) || 0;
-    return finalTotal - deposit;
-  };
-
-  const handleSave = async () => {
-    if (!formData.customer_id || items.length === 0) {
-      alert('Seleziona un cliente e aggiungi almeno un prodotto.');
+  const handleSalva = () => {
+    if (!form.nomeCliente.trim()) {
+      setMessaggio('Inserire il nome del cliente');
       return;
     }
-    try {
-      const res = await fetch(`${API_BASE}/quotes`, {
-        method: 'POST',
-        headers: AUTH_HEADERS,
-        body: JSON.stringify({ 
-          ...formData, 
-          total_amount: calculateFinalTotal(),
-          items,
-          payments: formData.deposit_amount > 0 ? [{
-            amount: formData.deposit_amount,
-            payment_date: formData.deposit_date,
-            payment_method: 'acconto',
-            notes: 'Acconto preventivo'
-          }] : []
-        })
-      });
-      if (res.ok) {
-        setShowForm(false);
-        resetForm();
-        fetchData();
-      }
-    } catch (err) {
-      console.error('Errore salvataggio:', err);
+    if (!form.nomeProdotto.trim()) {
+      setMessaggio('Selezionare un prodotto dall\'archivio');
+      return;
     }
+
+    let aggiornati;
+    if (preventivoCorrente) {
+      aggiornati = preventivi.map(p => p.numero === form.numero ? form : p);
+    } else {
+      aggiornati = [...preventivi, form];
+    }
+
+    setPreventivi(aggiornati);
+    localStorage.setItem('preventivi_archivio', JSON.stringify(aggiornati));
+    setMessaggio('Preventivo salvato correttamente');
+    setTimeout(() => {
+      setModalita('lista');
+      setMessaggio('');
+    }, 1500);
   };
 
-  const handleSendWhatsApp = async (quoteId) => {
-    try {
-      const res = await fetch(`${API_BASE}/quotes/${quoteId}/send-whatsapp`, {
-        method: 'POST',
-        headers: AUTH_HEADERS
-      });
-      if (res.ok) {
-        const data = await res.json();
-        window.open(data.waLink, '_blank');
-        fetchData();
-      }
-    } catch (err) {
-      console.error('Errore invio WhatsApp:', err);
-    }
+  const handleStampaPDF = (prev) => {
+    const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
+    const indirizzo = negozio.indirizzo
+      ? `${negozio.indirizzo}, ${negozio.cap || ''} ${negozio.citta || ''} ${negozio.provincia || ''}`.replace(/\s+/g, ' ').trim()
+      : 'Via Cimabue 13, Canicatti (AG)';
+    const pIva = negozio.pIva || '';
+    const telefono = negozio.telefono || '';
+    const email = negozio.email || '';
+    const logo = negozio.logo || '';
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <title>Preventivo ${prev.numero}</title>
+        <style>
+          @page { size: A4; margin: 2cm; }
+          body { font-family: 'Helvetica', 'Arial', sans-serif; color: #111; font-size: 11pt; line-height: 1.5; margin: 0; padding: 0; }
+          .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111; padding-bottom: 1.5rem; margin-bottom: 2rem; }
+          .logo-area { flex: 1; }
+          .logo-area img { max-width: 150px; max-height: 80px; }
+          .azienda { text-align: right; flex: 1; }
+          .azienda h1 { font-family: 'Georgia', serif; font-size: 18pt; margin: 0 0 0.3rem 0; font-weight: normal; }
+          .azienda p { margin: 0.1rem 0; font-size: 9pt; color: #555; }
+          .titolo { text-align: center; margin: 2rem 0; }
+          .titolo h2 { font-family: 'Georgia', serif; font-size: 22pt; font-weight: normal; letter-spacing: 0.1em; text-transform: uppercase; margin: 0; }
+          .titolo p { font-size: 10pt; color: #666; margin: 0.3rem 0 0 0; }
+          .info-box { display: flex; justify-content: space-between; margin: 2rem 0; padding: 1rem; background: #f8f8f8; border-left: 3px solid #111; }
+          .info-box div { flex: 1; }
+          .info-box h4 { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.1em; color: #888; margin: 0 0 0.3rem 0; }
+          .info-box p { margin: 0; font-size: 10pt; }
+          .prodotto { margin: 2rem 0; }
+          .prodotto h3 { font-family: 'Georgia', serif; font-size: 14pt; font-weight: normal; border-bottom: 1px solid #111; padding-bottom: 0.5rem; margin-bottom: 1rem; }
+          .dettagli { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin: 1.5rem 0; }
+          .dettaglio { padding: 0.5rem 0; border-bottom: 1px dotted #ccc; }
+          .dettaglio strong { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: #666; display: block; margin-bottom: 0.2rem; }
+          .dettaglio span { font-size: 11pt; }
+          .descrizione { margin: 1.5rem 0; padding: 1rem; background: #fafafa; border: 1px solid #eee; }
+          .descrizione strong { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: #666; display: block; margin-bottom: 0.5rem; }
+          .prezzo-box { text-align: right; margin: 2rem 0; padding: 1.5rem; background: #111; color: #fff; }
+          .prezzo-box p { margin: 0.2rem 0; font-size: 10pt; }
+          .prezzo-box .totale { font-size: 20pt; font-family: 'Georgia', serif; margin-top: 0.5rem; }
+          .note { margin: 2rem 0; padding: 1rem; border: 1px solid #eee; font-size: 9pt; color: #555; }
+          .note strong { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: #666; display: block; margin-bottom: 0.5rem; }
+          .footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ccc; font-size: 8pt; color: #888; text-align: center; }
+          .firma { margin-top: 3rem; display: flex; justify-content: space-between; }
+          .firma div { width: 45%; text-align: center; }
+          .firma p { font-size: 9pt; color: #666; margin-bottom: 3rem; }
+          .firma .linea { border-top: 1px solid #111; padding-top: 0.3rem; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.1em; }
+          @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="logo-area">
+            ${logo ? `<img src="${logo}" alt="Logo">` : ''}
+          </div>
+          <div class="azienda">
+            <h1>${nomeNegozio}</h1>
+            <p>${indirizzo}</p>
+            ${pIva ? `<p>P.IVA: ${pIva}</p>` : ''}
+            ${telefono ? `<p>Tel: ${telefono}</p>` : ''}
+            ${email ? `<p>${email}</p>` : ''}
+          </div>
+        </div>
+
+        <div class="titolo">
+          <h2>Preventivo</h2>
+          <p>N. ${prev.numero} del ${new Date(prev.data).toLocaleDateString('it-IT')}</p>
+        </div>
+
+        <div class="info-box">
+          <div>
+            <h4>Spett.le Cliente</h4>
+            <p><strong>${prev.nomeCliente}</strong></p>
+            ${prev.telefonoCliente ? `<p>Tel: ${prev.telefonoCliente}</p>` : ''}
+          </div>
+          <div style="text-align: right;">
+            <h4>Validita offerta</h4>
+            <p>30 giorni dalla data di emissione</p>
+            <h4 style="margin-top: 1rem;">Stato</h4>
+            <p>${prev.stato.charAt(0).toUpperCase() + prev.stato.slice(1)}</p>
+          </div>
+        </div>
+
+        <div class="prodotto">
+          <h3>${prev.nomeProdotto}</h3>
+          ${prev.prodottoId ? `<p style="font-size: 9pt; color: #888; margin-top: -0.8rem;">Cod. ${prev.prodottoId}</p>` : ''}
+        </div>
+
+        <div class="descrizione">
+          <strong>Descrizione</strong>
+          <p>${prev.descrizione || 'Nessuna descrizione disponibile'}</p>
+        </div>
+
+        <div class="dettagli">
+          <div class="dettaglio">
+            <strong>Misure</strong>
+            <span>${prev.misure || '-'}</span>
+          </div>
+          <div class="dettaglio">
+            <strong>Tessuto</strong>
+            <span>${prev.tessuto || '-'}</span>
+          </div>
+          <div class="dettaglio">
+            <strong>Colore</strong>
+            <span>${prev.colore || '-'}</span>
+          </div>
+          <div class="dettaglio">
+            <strong>Accessori</strong>
+            <span>${prev.accessori || '-'}</span>
+          </div>
+        </div>
+
+        ${prev.note ? `
+          <div class="note">
+            <strong>Note</strong>
+            <p>${prev.note}</p>
+          </div>
+        ` : ''}
+
+        ${prev.prezzo ? `
+          <div class="prezzo-box">
+            <p>Totale preventivo</p>
+            <p class="totale">Euro ${prev.prezzo}</p>
+            <p style="font-size: 8pt; margin-top: 0.5rem;">IVA esclusa</p>
+          </div>
+        ` : ''}
+
+        <div class="firma">
+          <div>
+            <p>Il Cliente</p>
+            <div class="linea">Firma per accettazione</div>
+          </div>
+          <div>
+            <p>Il Venditore</p>
+            <div class="linea">${nomeNegozio}</div>
+          </div>
+        </div>
+
+        <div class="footer">
+          ${nomeNegozio} - ${indirizzo} ${pIva ? '- P.IVA ' + pIva : ''}
+        </div>
+
+        <script>
+          window.onload = function() { window.print(); }
+        </script>
+      </body>
+      </html>
+    `;
+
+    const win = window.open('', '_blank', 'width=900,height=700');
+    win.document.write(html);
+    win.document.close();
   };
 
-  const generatePDF = (quote) => {
-    const doc = new jsPDF();
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const customer = customers.find(c => c.id === quote.customer_id);
-    
-    // Intestazione su ogni pagina
-    const drawHeader = (data) => {
-      // Logo (rileva formato automaticamente)
-      if (company.logo_url) {
-        try {
-          const format = company.logo_url.toLowerCase().includes('.png') ? 'PNG' : 'JPEG';
-          doc.addImage(company.logo_url, format, 14, 10, 30, 30);
-        } catch (e) {}
-      }
-      
-      // Dati aziendali
-      doc.setFontSize(14);
-      doc.setFont(undefined, 'bold');
-      doc.setTextColor(0);
-      doc.text(company.company_name || 'Azienda', 50, 15);
-      
-      doc.setFontSize(9);
-      doc.setFont(undefined, 'normal');
-      doc.setTextColor(80);
-      doc.text(company.address || '', 50, 20);
-      doc.text(`${company.city || ''} - Tel: ${company.phone || ''}`, 50, 25);
-      doc.text(`P.IVA: ${company.vat_number || ''}`, 50, 30);
-      
-      // Linea separatore
-      doc.setDrawColor(0);
-      doc.setLineWidth(0.5);
-      doc.line(14, 35, pageWidth - 14, 35);
-      
-      // Titolo documento
-      const isContract = quote.status === 'contract';
-      doc.setFontSize(18);
-      doc.setFont(undefined, 'bold');
-      doc.setTextColor(0);
-      doc.text(isContract ? 'CONTRATTO' : 'PREVENTIVO', pageWidth - 14, 20, { align: 'right' });
-      
-      doc.setFontSize(10);
-      doc.setFont(undefined, 'normal');
-      doc.text(`${isContract ? 'N.' : 'N.'} ${isContract ? quote.contract_number : quote.quote_number}`, pageWidth - 14, 26, { align: 'right' });
-      doc.text(`Data: ${new Date(quote.created_at).toLocaleDateString('it-IT')}`, pageWidth - 14, 31, { align: 'right' });
+  const handleConvertiContratto = (prev) => {
+    const contratti = JSON.parse(localStorage.getItem('contratti_archivio') || '[]');
+    const contratto = {
+      ...prev,
+      numeroContratto: `CON-${new Date().getFullYear()}-${(contratti.length + 1).toString().padStart(4, '0')}`,
+      dataContratto: new Date().toISOString().split('T')[0],
+      stato: 'convertito'
     };
+    contratti.push(contratto);
+    localStorage.setItem('contratti_archivio', JSON.stringify(contratti));
 
-    // Dati cliente
-    let yPos = 50;
-    doc.setFontSize(11);
-    doc.setFont(undefined, 'bold');
-    doc.setTextColor(0);
-    doc.text('SPETT.LE CLIENTE:', 14, yPos);
-    yPos += 6;
-    
-    doc.setFont(undefined, 'normal');
-    doc.setFontSize(10);
-    doc.text(`${customer ? customer.name + ' ' + customer.surname : ''}`, 14, yPos);
-    yPos += 5;
-    doc.text(customer ? customer.address || '' : '', 14, yPos);
-    yPos += 5;
-    doc.text(`${customer ? customer.city || '' : ''} - Tel: ${customer ? customer.phone || '' : ''}`, 14, yPos);
-    yPos += 10;
-
-    // Indirizzo di consegna
-    if (quote.delivery_address) {
-      doc.setFont(undefined, 'bold');
-      doc.text('INDIRIZZO DI CONSEGNA:', 14, yPos);
-      yPos += 6;
-      doc.setFont(undefined, 'normal');
-      doc.text(quote.delivery_address, 14, yPos);
-      yPos += 5;
-      doc.text(quote.delivery_city || '', 14, yPos);
-      
-      // Link Maps (testuale, poiché jsPDF non supporta link cliccabili complessi in tutte le versioni, lo scriviamo)
-      if (quote.delivery_city) {
-        const mapsLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(quote.delivery_address + ' ' + quote.delivery_city)}`;
-        doc.setTextColor(0, 0, 255);
-        doc.textWithLink('Apri in Maps', 14, yPos + 5, { url: mapsLink });
-        doc.setTextColor(0);
-      }
-      yPos += 15;
-    }
-
-    // Descrizione prodotto
-    if (quote.product_description) {
-      doc.setFont(undefined, 'bold');
-      doc.text('DESCRIZIONE PRODOTTO:', 14, yPos);
-      yPos += 6;
-      doc.setFont(undefined, 'normal');
-      const descLines = doc.splitTextToSize(quote.product_description, pageWidth - 28);
-      doc.text(descLines, 14, yPos);
-      yPos += descLines.length * 5 + 5;
-    }
-
-    // Tabella prodotti
-    autoTable(doc, {
-      startY: yPos,
-      head: [['Descrizione', 'Q.tà', 'Prezzo Unit.', 'Sconto', 'Totale']],
-      body: quote.items.map(item => [
-        item.description,
-        item.quantity,
-        `EUR ${parseFloat(item.unit_price).toFixed(2)}`,
-        `EUR ${parseFloat(item.discount).toFixed(2)}`,
-        `EUR ${parseFloat(item.total).toFixed(2)}`
-      ]),
-      theme: 'grid',
-      headStyles: { fillColor: [17, 17, 17], textColor: [255, 255, 255], fontStyle: 'bold' },
-      styles: { fontSize: 9 },
-      didDrawPage: drawHeader
-    });
-
-    // Totali
-    const finalY = doc.lastAutoTable.finalY + 10;
-    const subtotal = parseFloat(quote.subtotal || quote.total_amount);
-    const discount = parseFloat(quote.discount_amount || 0);
-    const finalTotal = parseFloat(quote.final_total || quote.total_amount);
-    const deposit = parseFloat(quote.deposit_amount || 0);
-    const balance = parseFloat(quote.balance_amount || 0);
-
-    doc.setFontSize(10);
-    doc.setFont(undefined, 'normal');
-    
-    let totalY = finalY;
-    doc.text('Subtotale:', pageWidth - 60, totalY);
-    doc.text(`EUR ${subtotal.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
-    totalY += 6;
-    
-    if (discount > 0) {
-      doc.text(`${quote.discount_type === 'percent' ? 'Sconto ' + quote.discount_value + '%' : 'Sconto'}:`, pageWidth - 60, totalY);
-      doc.text(`- EUR ${discount.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
-      totalY += 6;
-    }
-    
-    doc.setFont(undefined, 'bold');
-    doc.setFontSize(12);
-    doc.text('TOTALE:', pageWidth - 60, totalY);
-    doc.text(`EUR ${finalTotal.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
-    totalY += 10;
-
-    // Acconto e saldo
-    if (deposit > 0) {
-      doc.setFontSize(10);
-      doc.setFont(undefined, 'normal');
-      doc.text('Acconto versato:', pageWidth - 60, totalY);
-      doc.text(`EUR ${deposit.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
-      totalY += 6;
-      
-      doc.setFont(undefined, 'bold');
-      doc.text('SALDO RIMANENTE:', pageWidth - 60, totalY);
-      doc.text(`EUR ${balance.toFixed(2)}`, pageWidth - 14, totalY, { align: 'right' });
-      totalY += 6;
-      
-      if (quote.balance_due_date) {
-        doc.setFont(undefined, 'normal');
-        doc.setFontSize(9);
-        doc.text(`Da saldare entro: ${new Date(quote.balance_due_date).toLocaleDateString('it-IT')}`, pageWidth - 14, totalY, { align: 'right' });
-      }
-    }
-
-    // Spazio Firma
-    const signatureY = doc.internal.pageSize.getHeight() - 40;
-    doc.setDrawColor(0);
-    doc.line(pageWidth - 80, signatureY, pageWidth - 14, signatureY);
-    doc.setFontSize(8);
-    doc.text('Firma del cliente', pageWidth - 47, signatureY + 5, { align: 'center' });
-
-    // Footer su ogni pagina
-    const pageCount = doc.internal.getNumberOfPages();
-    for (let i = 1; i <= pageCount; i++) {
-      doc.setPage(i);
-      doc.setFontSize(8);
-      doc.setTextColor(128);
-      doc.text(`Pagina ${i} di ${pageCount}`, pageWidth / 2, doc.internal.pageSize.getHeight() - 10, { align: 'center' });
-    }
-
-    const fileName = quote.status === 'contract' 
-      ? `Contratto_${quote.contract_number}.pdf` 
-      : `Preventivo_${quote.quote_number}.pdf`;
-    doc.save(fileName);
+    const aggiornati = preventivi.map(p => p.numero === prev.numero ? { ...p, stato: 'convertito' } : p);
+    setPreventivi(aggiornati);
+    localStorage.setItem('preventivi_archivio', JSON.stringify(aggiornati));
+    setMessaggio(`Preventivo convertito in contratto N. ${contratto.numeroContratto}`);
   };
 
-  const resetForm = () => {
-    setFormData({
-      customer_id: '', notes: '',
-      delivery_address: '', delivery_city: '', delivery_notes: '',
-      product_description: '',
-      discount_type: 'none', discount_value: 0, coupon_code: '',
-      deposit_amount: 0, deposit_date: '', balance_due_date: ''
-    });
-    setItems([]);
+  const handleInviaWhatsApp = (prev) => {
+    if (!numeroWhatsApp.trim() && !prev.telefonoCliente) {
+      setMessaggio('Inserire un numero di telefono');
+      return;
+    }
+    const numero = numeroWhatsApp || prev.telefonoCliente;
+    const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
+    const messaggio = `Gentile ${prev.nomeCliente},\n\n` +
+      `Le inviamo il preventivo N. ${prev.numero} relativo al prodotto "${prev.nomeProdotto}".\n` +
+      `Restiamo a disposizione per eventuali chiarimenti.\n\n` +
+      `Cordiali saluti,\n${nomeNegozio}`;
+    const numeroPulito = numero.replace(/[^0-9]/g, '');
+    window.open(`https://wa.me/${numeroPulito}?text=${encodeURIComponent(messaggio)}`, '_blank');
   };
 
-  if (loading) return <div style={{ textAlign: 'center', padding: '3rem' }}>Caricamento...</div>;
+  const inputStyle = {
+    width: '100%',
+    padding: '0.7rem',
+    border: '1px solid #e0e0e0',
+    borderRadius: '4px',
+    fontSize: '0.9rem',
+    fontFamily: 'inherit',
+    boxSizing: 'border-box',
+    background: '#fff'
+  };
+
+  const labelStyle = {
+    display: 'block',
+    fontSize: '0.75rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    color: '#555',
+    marginBottom: '0.4rem',
+    fontWeight: '500'
+  };
+
+  const buttonStyle = {
+    padding: '0.7rem 1.5rem',
+    background: '#111',
+    color: '#fff',
+    border: 'none',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    fontSize: '0.8rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    marginRight: '0.5rem'
+  };
+
+  const buttonSecondaryStyle = {
+    ...buttonStyle,
+    background: '#fff',
+    color: '#111',
+    border: '1px solid #111'
+  };
+
+  const statoLabel = {
+    bozza: { bg: '#f5f5f5', color: '#666' },
+    inviato: { bg: '#e3f2fd', color: '#1565c0' },
+    accettato: { bg: '#e8f5e9', color: '#2e7d32' },
+    convertito: { bg: '#fff3e0', color: '#e65100' }
+  };
+
+  if (modalita === 'lista') {
+    return (
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+          <div>
+            <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Preventivi</h2>
+            <p style={{ color: '#666', fontSize: '0.9rem' }}>
+              {preventivi.length} {preventivi.length === 1 ? 'preventivo registrato' : 'preventivi registrati'}
+            </p>
+          </div>
+          <button onClick={handleNuovo} style={buttonStyle}>Nuovo preventivo</button>
+        </div>
+
+        {preventivi.length === 0 ? (
+          <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
+            Nessun preventivo. Clicca "Nuovo preventivo" per iniziare.
+          </div>
+        ) : (
+          <div style={{ border: '1px solid #e5e5e5' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Numero</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Data</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Cliente</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prodotto</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prezzo</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Stato</th>
+                  <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preventivi.map(p => (
+                  <tr key={p.numero} style={{ borderBottom: '1px solid #eee' }}>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{p.numero}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(p.data).toLocaleDateString('it-IT')}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nomeCliente}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.nomeProdotto}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.prezzo ? `Euro ${p.prezzo}` : '-'}</td>
+                    <td style={{ padding: '0.8rem' }}>
+                      <span style={{
+                        padding: '0.2rem 0.6rem',
+                        background: statoLabel[p.stato]?.bg || '#f5f5f5',
+                        color: statoLabel[p.stato]?.color || '#666',
+                        fontSize: '0.75rem',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                        borderRadius: '3px'
+                      }}>
+                        {p.stato}
+                      </span>
+                    </td>
+                    <td style={{ padding: '0.8rem', textAlign: 'right' }}>
+                      <button onClick={() => handleModifica(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
+                      <button onClick={() => handleStampaPDF(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
+                      {p.stato !== 'convertito' && (
+                        <button onClick={() => handleConvertiContratto(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Contratto</button>
+                      )}
+                      <button onClick={() => handleElimina(p.numero)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div>
+    <div style={{ maxWidth: '900px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-        <h2>Preventivi e Contratti</h2>
-        <button onClick={() => { setShowForm(true); resetForm(); }}>+ Nuovo Preventivo</button>
+        <div>
+          <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>
+            {preventivoCorrente ? 'Modifica preventivo' : 'Nuovo preventivo'}
+          </h2>
+          <p style={{ color: '#666', fontSize: '0.9rem' }}>
+            N. <strong style={{ fontFamily: 'monospace' }}>{form.numero}</strong>
+          </p>
+        </div>
+        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Torna alla lista</button>
       </div>
 
-      {showForm && (
-        <div style={{ background: 'var(--bg-secondary)', padding: '2rem', marginBottom: '2rem', border: '1px solid var(--border-color)' }}>
-          <h3 style={{ marginBottom: '1.5rem', fontFamily: 'var(--font-heading)' }}>Nuovo Preventivo Professionale</h3>
-          
-          {/* Sezione Cliente */}
-          <div style={{ marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border-color)' }}>
-            <h4 style={{ marginBottom: '1rem', fontSize: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Dati Cliente</h4>
-            <div className="form-group">
-              <label>Cliente *</label>
-              <select value={formData.customer_id} onChange={e => setFormData({...formData, customer_id: e.target.value})}>
-                <option value="">Seleziona un cliente...</option>
-                {customers.map(c => <option key={c.id} value={c.id}>{c.customer_code} - {c.name} {c.surname}</option>)}
-              </select>
-            </div>
-          </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
+        <div>
+          <label style={labelStyle}>Data</label>
+          <input type="date" name="data" value={form.data} onChange={handleChange} style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Stato</label>
+          <select name="stato" value={form.stato} onChange={handleChange} style={inputStyle}>
+            <option value="bozza">Bozza</option>
+            <option value="inviato">Inviato</option>
+            <option value="accettato">Accettato</option>
+            <option value="convertito">Convertito in contratto</option>
+          </select>
+        </div>
+        <div>
+          <label style={labelStyle}>Nome cliente *</label>
+          <input type="text" name="nomeCliente" value={form.nomeCliente} onChange={handleChange} placeholder="Es. Mario Rossi" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Telefono cliente</label>
+          <input type="text" name="telefonoCliente" value={form.telefonoCliente} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Prodotto dall'archivio *</label>
+          <select name="prodottoId" value={form.prodottoId} onChange={handleSelezionaProdotto} style={inputStyle}>
+            <option value="">-- Seleziona un prodotto --</option>
+            {prodotti.map(p => (
+              <option key={p.id} value={p.id}>{p.id} - {p.nome}</option>
+            ))}
+          </select>
+          <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
+            Selezionando un prodotto, i campi sottostanti verranno pre-compilati con i dati dell'archivio. Potrai modificarli liberamente.
+          </p>
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Nome prodotto</label>
+          <input type="text" name="nomeProdotto" value={form.nomeProdotto} onChange={handleChange} style={{ ...inputStyle, background: '#f8f8f8' }} readOnly />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Descrizione</label>
+          <textarea name="descrizione" value={form.descrizione} onChange={handleChange} rows="4" style={{ ...inputStyle, resize: 'vertical' }} />
+        </div>
+        <div>
+          <label style={labelStyle}>Misure</label>
+          <input type="text" name="misure" value={form.misure} onChange={handleChange} placeholder="Es. L 220 x P 90 x H 85 cm" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Prezzo (Euro)</label>
+          <input type="text" name="prezzo" value={form.prezzo} onChange={handleChange} placeholder="Es. 2.450,00" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Tessuto scelto</label>
+          <input type="text" name="tessuto" value={form.tessuto} onChange={handleChange} placeholder="Es. Velluto" style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>Colore scelto</label>
+          <input type="text" name="colore" value={form.colore} onChange={handleChange} placeholder="Es. Grigio antracite" style={inputStyle} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Accessori</label>
+          <input type="text" name="accessori" value={form.accessori} onChange={handleChange} placeholder="Es. Cuscini decorativi, piedi in noce" style={inputStyle} />
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Note</label>
+          <textarea name="note" value={form.note} onChange={handleChange} rows="3" placeholder="Note aggiuntive..." style={{ ...inputStyle, resize: 'vertical' }} />
+        </div>
+      </div>
 
-          {/* Sezione Consegna */}
-          <div style={{ marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border-color)' }}>
-            <h4 style={{ marginBottom: '1rem', fontSize: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Indirizzo di Consegna</h4>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div className="form-group">
-                <label>Via e Numero *</label>
-                <input type="text" value={formData.delivery_address} onChange={e => setFormData({...formData, delivery_address: e.target.value})} placeholder="Via Roma 123" />
-              </div>
-              <div className="form-group">
-                <label>Città *</label>
-                <input type="text" value={formData.delivery_city} onChange={e => setFormData({...formData, delivery_city: e.target.value})} placeholder="Milano" />
-              </div>
-            </div>
-            <div className="form-group">
-              <label>Note di consegna</label>
-              <textarea value={formData.delivery_notes} onChange={e => setFormData({...formData, delivery_notes: e.target.value})} rows="2" placeholder="Citofono, piano, istruzioni..." />
-            </div>
-          </div>
-
-          {/* Sezione Prodotto */}
-          <div style={{ marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border-color)' }}>
-            <h4 style={{ marginBottom: '1rem', fontSize: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Descrizione Prodotto</h4>
-            <div className="form-group">
-              <label>Caratteristiche complete del prodotto</label>
-              <textarea 
-                value={formData.product_description} 
-                onChange={e => setFormData({...formData, product_description: e.target.value})} 
-                rows="4" 
-                placeholder="Descrivi tutte le caratteristiche: tessuto, colore, dimensioni personalizzate, accessori inclusi, tempi di consegna..."
-              />
-            </div>
-          </div>
-
-          {/* Sezione Prodotti/Items */}
-          <div style={{ marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border-color)' }}>
-            <h4 style={{ marginBottom: '1rem', fontSize: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Prodotti e Prezzi</h4>
-            <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem', alignItems: 'flex-end' }}>
-              <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
-                <label>Aggiungi Prodotto dal Catalogo</label>
-                <select value={selectedProduct} onChange={e => setSelectedProduct(e.target.value)}>
-                  <option value="">Seleziona prodotto...</option>
-                  {products.map(p => <option key={p.id} value={p.id}>{p.name} - EUR {p.price}</option>)}
-                </select>
-              </div>
-              <button type="button" onClick={addItem} style={{ marginBottom: 0 }}>Aggiungi</button>
-            </div>
-
-            {items.length > 0 && (
-              <table style={{ marginBottom: '1rem' }}>
-                <thead>
-                  <tr>
-                    <th>Descrizione</th>
-                    <th style={{width: '80px'}}>Q.tà</th>
-                    <th style={{width: '100px'}}>Prezzo</th>
-                    <th style={{width: '100px'}}>Sconto</th>
-                    <th style={{width: '100px'}}>Totale</th>
-                    <th style={{width: '50px'}}></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item, index) => (
-                    <tr key={index}>
-                      <td><input type="text" value={item.description} onChange={e => updateItem(index, 'description', e.target.value)} style={{width: '100%'}} /></td>
-                      <td><input type="number" value={item.quantity} onChange={e => updateItem(index, 'quantity', e.target.value)} style={{width: '100%'}} /></td>
-                      <td><input type="number" step="0.01" value={item.unit_price} onChange={e => updateItem(index, 'unit_price', e.target.value)} style={{width: '100%'}} /></td>
-                      <td><input type="number" step="0.01" value={item.discount} onChange={e => updateItem(index, 'discount', e.target.value)} style={{width: '100%'}} /></td>
-                      <td>EUR {parseFloat(item.total).toFixed(2)}</td>
-                      <td><button type="button" className="secondary" onClick={() => removeItem(index)} style={{color: '#d32f2f', borderColor: '#d32f2f', padding: '0.25rem 0.5rem'}}>X</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          {/* Sezione Sconti e Pagamenti */}
-          <div style={{ marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border-color)' }}>
-            <h4 style={{ marginBottom: '1rem', fontSize: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Sconti e Pagamenti</h4>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-              <div className="form-group">
-                <label>Tipo Sconto</label>
-                <select value={formData.discount_type} onChange={e => setFormData({...formData, discount_type: e.target.value})}>
-                  <option value="none">Nessuno</option>
-                  <option value="percent">Percentuale (%)</option>
-                  <option value="fixed">Importo Fisso (EUR)</option>
-                </select>
-              </div>
-              <div className="form-group">
-                <label>Valore Sconto</label>
-                <input type="number" step="0.01" value={formData.discount_value} onChange={e => setFormData({...formData, discount_value: e.target.value})} />
-              </div>
-              <div className="form-group">
-                <label>Codice Coupon</label>
-                <input type="text" value={formData.coupon_code} onChange={e => setFormData({...formData, coupon_code: e.target.value})} placeholder="Opzionale" />
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div className="form-group">
-                <label>Acconto (EUR)</label>
-                <input type="number" step="0.01" value={formData.deposit_amount} onChange={e => setFormData({...formData, deposit_amount: e.target.value})} />
-              </div>
-              <div className="form-group">
-                <label>Data Acconto</label>
-                <input type="date" value={formData.deposit_date} onChange={e => setFormData({...formData, deposit_date: e.target.value})} />
-              </div>
-              <div className="form-group">
-                <label>Saldo da versare entro</label>
-                <input type="date" value={formData.balance_due_date} onChange={e => setFormData({...formData, balance_due_date: e.target.value})} />
-              </div>
-            </div>
-
-            {/* Riepilogo calcoli */}
-            <div style={{ marginTop: '1.5rem', padding: '1rem', background: '#fff', border: '1px solid var(--border-color)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                <span>Subtotale:</span>
-                <strong>EUR {calculateSubtotal().toFixed(2)}</strong>
-              </div>
-              {calculateDiscount() > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', color: '#d32f2f' }}>
-                  <span>Sconto:</span>
-                  <strong>- EUR {calculateDiscount().toFixed(2)}</strong>
-                </div>
-              )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '1.1rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.5rem' }}>
-                <span>TOTALE:</span>
-                <strong>EUR {calculateFinalTotal().toFixed(2)}</strong>
-              </div>
-              {parseFloat(formData.deposit_amount) > 0 && (
-                <>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span>Acconto:</span>
-                    <strong>EUR {parseFloat(formData.deposit_amount).toFixed(2)}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.1rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.5rem' }}>
-                    <span>SALDO RIMANENTE:</span>
-                    <strong>EUR {calculateBalance().toFixed(2)}</strong>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Note */}
-          <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-            <label>Note aggiuntive</label>
-            <textarea value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} rows="3" placeholder="Termini e condizioni, garanzie..." />
-          </div>
-
-          <div style={{ display: 'flex', gap: '1rem' }}>
-            <button onClick={handleSave}>Salva Preventivo</button>
-            <button className="secondary" onClick={() => setShowForm(false)}>Annulla</button>
-          </div>
+      {messaggio && (
+        <div style={{
+          padding: '0.8rem',
+          background: messaggio.includes('correttamente') || messaggio.includes('convertito') ? '#e8f5e9' : '#ffebee',
+          color: messaggio.includes('correttamente') || messaggio.includes('convertito') ? '#2e7d32' : '#c62828',
+          borderRadius: '4px',
+          marginBottom: '1rem',
+          fontSize: '0.9rem'
+        }}>
+          {messaggio}
         </div>
       )}
 
-      {/* Lista preventivi */}
-      {quotes.length === 0 ? (
-        <p style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>Nessun preventivo creato.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Numero</th>
-              <th>Cliente</th>
-              <th>Data</th>
-              <th>Stato</th>
-              <th>Totale</th>
-              <th>Saldo</th>
-              <th>Azioni</th>
-            </tr>
-          </thead>
-          <tbody>
-            {quotes.map(q => (
-              <tr key={q.id}>
-                <td><strong>{q.contract_number || q.quote_number}</strong></td>
-                <td>{q.customer_name} {q.customer_surname}</td>
-                <td>{new Date(q.created_at).toLocaleDateString('it-IT')}</td>
-                <td>
-                  <span style={{ 
-                    background: q.status === 'contract' ? '#111' : q.status === 'sent' ? '#e5e5e5' : '#fff', 
-                    color: q.status === 'contract' ? '#fff' : '#111', 
-                    padding: '0.25rem 0.5rem', 
-                    fontSize: '0.75rem',
-                    border: '1px solid #111',
-                    textTransform: 'uppercase'
-                  }}>
-                    {q.status === 'draft' ? 'Bozza' : q.status === 'sent' ? 'Inviato' : 'Contratto'}
-                  </span>
-                </td>
-                <td>EUR {parseFloat(q.final_total || q.total_amount).toFixed(2)}</td>
-                <td>EUR {parseFloat(q.balance_amount || 0).toFixed(2)}</td>
-                <td>
-                  {q.status === 'draft' && (
-                    <button className="secondary" onClick={() => handleSendWhatsApp(q.id)} style={{ marginRight: '0.5rem', padding: '0.5rem', fontSize: '0.75rem' }}>Invia WhatsApp</button>
-                  )}
-                  <button className="secondary" onClick={() => generatePDF(q)} style={{ padding: '0.5rem', fontSize: '0.75rem' }}>Scarica PDF</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+        <button onClick={handleSalva} style={buttonStyle}>Salva preventivo</button>
+        <button onClick={() => handleStampaPDF(form)} style={buttonSecondaryStyle}>Anteprima PDF</button>
+        <button onClick={() => handleInviaWhatsApp(form)} style={buttonSecondaryStyle}>Invia WhatsApp</button>
+        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Annulla</button>
+      </div>
+
+      <div style={{ marginTop: '2rem', padding: '1rem', background: '#f8f8f8', border: '1px solid #e0e0e0', borderRadius: '4px' }}>
+        <p style={{ fontSize: '0.8rem', color: '#666', margin: 0 }}>
+          Per inviare il PDF via WhatsApp: clicca "Anteprima PDF", nella finestra di stampa scegli "Salva come PDF", poi usa il pulsante "Invia WhatsApp" per aprire la chat con il cliente e allegare il file.
+        </p>
+      </div>
     </div>
   );
 }
+
+export default Quotes;
