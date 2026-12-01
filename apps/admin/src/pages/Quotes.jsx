@@ -6,9 +6,12 @@ function Quotes() {
   const [clienti, setClienti] = useState([]);
   const [negozio, setNegozio] = useState({});
   const [modalita, setModalita] = useState('lista');
+  const [vista, setVista] = useState('attivi');
   const [preventivoCorrente, setPreventivoCorrente] = useState(null);
   const [messaggio, setMessaggio] = useState('');
   const [numeroWhatsApp, setNumeroWhatsApp] = useState('');
+  const [ricercaArchivio, setRicercaArchivio] = useState('');
+  const [filtroAnno, setFiltroAnno] = useState('');
 
   useEffect(() => {
     const p = localStorage.getItem('preventivi_archivio');
@@ -142,6 +145,21 @@ function Quotes() {
     }, 1500);
   };
 
+  const handleRiapri = (prev) => {
+    if (window.confirm('Riaprire questo preventivo? Verra spostato nella lista attivi.')) {
+      const aggiornati = preventivi.map(p =>
+        p.numero === prev.numero ? { ...p, stato: 'bozza' } : p
+      );
+      setPreventivi(aggiornati);
+      localStorage.setItem('preventivi_archivio', JSON.stringify(aggiornati));
+      setMessaggio(`Preventivo ${prev.numero} riaperto`);
+      setTimeout(() => {
+        setVista('attivi');
+        setMessaggio('');
+      }, 1500);
+    }
+  };
+
   const handleStampaPDF = (prev) => {
     const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
     const indirizzo = negozio.indirizzo
@@ -191,7 +209,7 @@ function Quotes() {
           .firma { margin-top: 3rem; display: flex; justify-content: space-between; }
           .firma div { width: 45%; text-align: center; }
           .firma p { font-size: 9pt; color: #666; margin-bottom: 3rem; }
-          .firma .linea { border-top: 1px solid #111; padding-top: 0.3rem; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.1em; }
+          .firma .linea { border-top: 1px solid #111; padding-top: 0.3rem; font-size: 8pt; textTransform: uppercase; letter-spacing: 0.1em; }
           @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
         </style>
       </head>
@@ -333,6 +351,23 @@ function Quotes() {
     window.open(`https://wa.me/${numeroPulito}?text=${encodeURIComponent(testo)}`, '_blank');
   };
 
+  // Separazione preventivi attivi e archivio
+  const preventiviAttivi = preventivi.filter(p => p.stato === 'bozza' || p.stato === 'inviato');
+  const preventiviArchivio = preventivi.filter(p => p.stato === 'accettato' || p.stato === 'convertito');
+
+  // Filtri archivio
+  const anniDisponibili = [...new Set(preventiviArchivio.map(p => p.data ? p.data.split('-')[0] : null))].filter(Boolean).sort((a, b) => b.localeCompare(a));
+
+  const preventiviArchivioFiltrati = preventiviArchivio.filter(p => {
+    const q = ricercaArchivio.toLowerCase();
+    const matchRicerca = !ricercaArchivio ||
+      (p.nomeCliente || '').toLowerCase().includes(q) ||
+      (p.nomeProdotto || '').toLowerCase().includes(q) ||
+      (p.numero || '').toLowerCase().includes(q);
+    const matchAnno = !filtroAnno || (p.data && p.data.startsWith(filtroAnno));
+    return matchRicerca && matchAnno;
+  });
+
   const inputStyle = {
     width: '100%',
     padding: '0.7rem',
@@ -374,6 +409,18 @@ function Quotes() {
     border: '1px solid #111'
   };
 
+  const buttonTabStyle = (attivo) => ({
+    padding: '0.7rem 1.5rem',
+    background: attivo ? '#111' : '#fff',
+    color: attivo ? '#fff' : '#111',
+    border: '1px solid #111',
+    cursor: 'pointer',
+    fontSize: '0.8rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    marginRight: '0.5rem'
+  });
+
   const statoLabel = {
     bozza: { bg: '#f5f5f5', color: '#666' },
     inviato: { bg: '#e3f2fd', color: '#1565c0' },
@@ -381,183 +428,174 @@ function Quotes() {
     convertito: { bg: '#fff3e0', color: '#e65100' }
   };
 
-  if (modalita === 'lista') {
+  // VISTA FORM
+  if (modalita === 'form') {
     return (
-      <div>
+      <div style={{ maxWidth: '900px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
           <div>
-            <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Preventivi</h2>
+            <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>
+              {preventivoCorrente ? 'Modifica preventivo' : 'Nuovo preventivo'}
+            </h2>
             <p style={{ color: '#666', fontSize: '0.9rem' }}>
-              {preventivi.length} {preventivi.length === 1 ? 'preventivo registrato' : 'preventivi registrati'}
+              N. <strong style={{ fontFamily: 'monospace' }}>{form.numero}</strong>
             </p>
           </div>
-          <button onClick={handleNuovo} style={buttonStyle}>Nuovo preventivo</button>
+          <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Torna alla lista</button>
         </div>
 
-        {preventivi.length === 0 ? (
-          <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
-            Nessun preventivo. Clicca "Nuovo preventivo" per iniziare.
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
+          <div>
+            <label style={labelStyle}>Data</label>
+            <input type="date" name="data" value={form.data} onChange={handleChange} style={inputStyle} />
           </div>
-        ) : (
-          <div style={{ border: '1px solid #e5e5e5' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Numero</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Data</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Cliente</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prodotto</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prezzo</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Stato</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
-                </tr>
-              </thead>
-              <tbody>
-                {preventivi.map(p => (
-                  <tr key={p.numero} style={{ borderBottom: '1px solid #eee' }}>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{p.numero}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(p.data).toLocaleDateString('it-IT')}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nomeCliente}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.nomeProdotto}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.prezzo ? `Euro ${p.prezzo}` : '-'}</td>
-                    <td style={{ padding: '0.8rem' }}>
-                      <span style={{
-                        padding: '0.2rem 0.6rem',
-                        background: statoLabel[p.stato]?.bg || '#f5f5f5',
-                        color: statoLabel[p.stato]?.color || '#666',
-                        fontSize: '0.75rem',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                        borderRadius: '3px'
-                      }}>
-                        {p.stato}
-                      </span>
-                    </td>
-                    <td style={{ padding: '0.8rem', textAlign: 'right' }}>
-                      <button onClick={() => handleModifica(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
-                      <button onClick={() => handleStampaPDF(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
-                      {p.stato !== 'convertito' && (
-                        <button onClick={() => handleConvertiContratto(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Contratto</button>
-                      )}
-                      <button onClick={() => handleElimina(p.numero)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div>
+            <label style={labelStyle}>Stato</label>
+            <select name="stato" value={form.stato} onChange={handleChange} style={inputStyle}>
+              <option value="bozza">Bozza</option>
+              <option value="inviato">Inviato</option>
+              <option value="accettato">Accettato</option>
+              <option value="convertito">Convertito in contratto</option>
+            </select>
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Cliente dall'archivio</label>
+            <select name="clienteId" value={form.clienteId} onChange={handleSelezionaCliente} style={inputStyle}>
+              <option value="">-- Seleziona un cliente --</option>
+              {clienti.map(c => (
+                <option key={c.id} value={c.id}>{c.id} - {c.nome} {c.cognome}</option>
+              ))}
+            </select>
+            <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
+              Selezionando un cliente, i campi sottostanti verranno pre-compilati. Potrai modificarli liberamente.
+            </p>
+          </div>
+          <div>
+            <label style={labelStyle}>Nome cliente *</label>
+            <input type="text" name="nomeCliente" value={form.nomeCliente} onChange={handleChange} placeholder="Es. Mario Rossi" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Telefono cliente</label>
+            <input type="text" name="telefonoCliente" value={form.telefonoCliente} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Email cliente</label>
+            <input type="email" name="emailCliente" value={form.emailCliente} onChange={handleChange} placeholder="Es. mario@email.it" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Indirizzo cliente</label>
+            <input type="text" name="indirizzoCliente" value={form.indirizzoCliente} onChange={handleChange} placeholder="Es. Via Roma 123" style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Prodotto dall'archivio *</label>
+            <select name="prodottoId" value={form.prodottoId} onChange={handleSelezionaProdotto} style={inputStyle}>
+              <option value="">-- Seleziona un prodotto --</option>
+              {prodotti.map(p => (
+                <option key={p.id} value={p.id}>{p.id} - {p.nome}</option>
+              ))}
+            </select>
+            <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
+              Selezionando un prodotto, i campi sottostanti verranno pre-compilati con i dati dell'archivio. Potrai modificarli liberamente.
+            </p>
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Nome prodotto</label>
+            <input type="text" name="nomeProdotto" value={form.nomeProdotto} onChange={handleChange} style={{ ...inputStyle, background: '#f8f8f8' }} readOnly />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Descrizione</label>
+            <textarea name="descrizione" value={form.descrizione} onChange={handleChange} rows="4" style={{ ...inputStyle, resize: 'vertical' }} />
+          </div>
+          <div>
+            <label style={labelStyle}>Misure</label>
+            <input type="text" name="misure" value={form.misure} onChange={handleChange} placeholder="Es. L 220 x P 90 x H 85 cm" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Prezzo (Euro)</label>
+            <input type="text" name="prezzo" value={form.prezzo} onChange={handleChange} placeholder="Es. 2.450,00" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Tessuto scelto</label>
+            <input type="text" name="tessuto" value={form.tessuto} onChange={handleChange} placeholder="Es. Velluto" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Colore scelto</label>
+            <input type="text" name="colore" value={form.colore} onChange={handleChange} placeholder="Es. Grigio antracite" style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Accessori</label>
+            <input type="text" name="accessori" value={form.accessori} onChange={handleChange} placeholder="Es. Cuscini decorativi, piedi in noce" style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Note</label>
+            <textarea name="note" value={form.note} onChange={handleChange} rows="3" placeholder="Note aggiuntive..." style={{ ...inputStyle, resize: 'vertical' }} />
+          </div>
+        </div>
+
+        {messaggio && (
+          <div style={{
+            padding: '0.8rem',
+            background: messaggio.includes('correttamente') || messaggio.includes('convertito') ? '#e8f5e9' : '#ffebee',
+            color: messaggio.includes('correttamente') || messaggio.includes('convertito') ? '#2e7d32' : '#c62828',
+            borderRadius: '4px',
+            marginBottom: '1rem',
+            fontSize: '0.9rem'
+          }}>
+            {messaggio}
           </div>
         )}
+
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+          <button onClick={handleSalva} style={buttonStyle}>Salva preventivo</button>
+          <button onClick={() => handleStampaPDF(form)} style={buttonSecondaryStyle}>Anteprima PDF</button>
+          <button onClick={() => handleInviaWhatsApp(form)} style={buttonSecondaryStyle}>Invia WhatsApp</button>
+          <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Annulla</button>
+        </div>
+
+        <div style={{ marginTop: '2rem', padding: '1rem', background: '#f8f8f8', border: '1px solid #e0e0e0', borderRadius: '4px' }}>
+          <p style={{ fontSize: '0.8rem', color: '#666', margin: 0 }}>
+            Per inviare il PDF via WhatsApp: clicca "Anteprima PDF", nella finestra di stampa scegli "Salva come PDF", poi usa il pulsante "Invia WhatsApp" per aprire la chat con il cliente e allegare il file.
+          </p>
+        </div>
       </div>
     );
   }
 
+  // VISTA LISTA CON TAB ATTIVI/ARCHIVIO
   return (
-    <div style={{ maxWidth: '900px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+    <div>
+      {/* HEADER */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>
-            {preventivoCorrente ? 'Modifica preventivo' : 'Nuovo preventivo'}
-          </h2>
+          <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Preventivi</h2>
           <p style={{ color: '#666', fontSize: '0.9rem' }}>
-            N. <strong style={{ fontFamily: 'monospace' }}>{form.numero}</strong>
+            {preventiviAttivi.length} attivi / {preventiviArchivio.length} in archivio
           </p>
         </div>
-        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Torna alla lista</button>
+        <button onClick={handleNuovo} style={buttonStyle}>Nuovo preventivo</button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
-        <div>
-          <label style={labelStyle}>Data</label>
-          <input type="date" name="data" value={form.data} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Stato</label>
-          <select name="stato" value={form.stato} onChange={handleChange} style={inputStyle}>
-            <option value="bozza">Bozza</option>
-            <option value="inviato">Inviato</option>
-            <option value="accettato">Accettato</option>
-            <option value="convertito">Convertito in contratto</option>
-          </select>
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Cliente dall'archivio</label>
-          <select name="clienteId" value={form.clienteId} onChange={handleSelezionaCliente} style={inputStyle}>
-            <option value="">-- Seleziona un cliente --</option>
-            {clienti.map(c => (
-              <option key={c.id} value={c.id}>{c.id} - {c.nome} {c.cognome}</option>
-            ))}
-          </select>
-          <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
-            Selezionando un cliente, i campi sottostanti verranno pre-compilati. Potrai modificarli liberamente.
-          </p>
-        </div>
-        <div>
-          <label style={labelStyle}>Nome cliente *</label>
-          <input type="text" name="nomeCliente" value={form.nomeCliente} onChange={handleChange} placeholder="Es. Mario Rossi" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Telefono cliente</label>
-          <input type="text" name="telefonoCliente" value={form.telefonoCliente} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Email cliente</label>
-          <input type="email" name="emailCliente" value={form.emailCliente} onChange={handleChange} placeholder="Es. mario@email.it" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Indirizzo cliente</label>
-          <input type="text" name="indirizzoCliente" value={form.indirizzoCliente} onChange={handleChange} placeholder="Es. Via Roma 123" style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Prodotto dall'archivio *</label>
-          <select name="prodottoId" value={form.prodottoId} onChange={handleSelezionaProdotto} style={inputStyle}>
-            <option value="">-- Seleziona un prodotto --</option>
-            {prodotti.map(p => (
-              <option key={p.id} value={p.id}>{p.id} - {p.nome}</option>
-            ))}
-          </select>
-          <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
-            Selezionando un prodotto, i campi sottostanti verranno pre-compilati con i dati dell'archivio. Potrai modificarli liberamente.
-          </p>
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Nome prodotto</label>
-          <input type="text" name="nomeProdotto" value={form.nomeProdotto} onChange={handleChange} style={{ ...inputStyle, background: '#f8f8f8' }} readOnly />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Descrizione</label>
-          <textarea name="descrizione" value={form.descrizione} onChange={handleChange} rows="4" style={{ ...inputStyle, resize: 'vertical' }} />
-        </div>
-        <div>
-          <label style={labelStyle}>Misure</label>
-          <input type="text" name="misure" value={form.misure} onChange={handleChange} placeholder="Es. L 220 x P 90 x H 85 cm" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Prezzo (Euro)</label>
-          <input type="text" name="prezzo" value={form.prezzo} onChange={handleChange} placeholder="Es. 2.450,00" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Tessuto scelto</label>
-          <input type="text" name="tessuto" value={form.tessuto} onChange={handleChange} placeholder="Es. Velluto" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Colore scelto</label>
-          <input type="text" name="colore" value={form.colore} onChange={handleChange} placeholder="Es. Grigio antracite" style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Accessori</label>
-          <input type="text" name="accessori" value={form.accessori} onChange={handleChange} placeholder="Es. Cuscini decorativi, piedi in noce" style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Note</label>
-          <textarea name="note" value={form.note} onChange={handleChange} rows="3" placeholder="Note aggiuntive..." style={{ ...inputStyle, resize: 'vertical' }} />
-        </div>
+      {/* TAB NAVIGAZIONE */}
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '2rem', borderBottom: '1px solid #e5e5e5', paddingBottom: '0' }}>
+        <button
+          onClick={() => setVista('attivi')}
+          style={buttonTabStyle(vista === 'attivi')}
+        >
+          Preventivi attivi ({preventiviAttivi.length})
+        </button>
+        <button
+          onClick={() => setVista('archivio')}
+          style={buttonTabStyle(vista === 'archivio')}
+        >
+          Archivio ({preventiviArchivio.length})
+        </button>
       </div>
 
       {messaggio && (
         <div style={{
           padding: '0.8rem',
-          background: messaggio.includes('correttamente') || messaggio.includes('convertito') ? '#e8f5e9' : '#ffebee',
-          color: messaggio.includes('correttamente') || messaggio.includes('convertito') ? '#2e7d32' : '#c62828',
+          background: messaggio.includes('correttamente') || messaggio.includes('convertito') || messaggio.includes('riaperto') ? '#e8f5e9' : '#ffebee',
+          color: messaggio.includes('correttamente') || messaggio.includes('convertito') || messaggio.includes('riaperto') ? '#2e7d32' : '#c62828',
           borderRadius: '4px',
           marginBottom: '1rem',
           fontSize: '0.9rem'
@@ -566,18 +604,153 @@ function Quotes() {
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-        <button onClick={handleSalva} style={buttonStyle}>Salva preventivo</button>
-        <button onClick={() => handleStampaPDF(form)} style={buttonSecondaryStyle}>Anteprima PDF</button>
-        <button onClick={() => handleInviaWhatsApp(form)} style={buttonSecondaryStyle}>Invia WhatsApp</button>
-        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Annulla</button>
-      </div>
+      {/* VISTA ATTIVI */}
+      {vista === 'attivi' && (
+        <div>
+          {preventiviAttivi.length === 0 ? (
+            <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
+              Nessun preventivo attivo. Clicca "Nuovo preventivo" per iniziare.
+            </div>
+          ) : (
+            <div style={{ border: '1px solid #e5e5e5' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Numero</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Data</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Cliente</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prodotto</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prezzo</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Stato</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preventiviAttivi.map(p => (
+                    <tr key={p.numero} style={{ borderBottom: '1px solid #eee' }}>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{p.numero}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(p.data).toLocaleDateString('it-IT')}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nomeCliente}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.nomeProdotto}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.prezzo ? `Euro ${p.prezzo}` : '-'}</td>
+                      <td style={{ padding: '0.8rem' }}>
+                        <span style={{
+                          padding: '0.2rem 0.6rem',
+                          background: statoLabel[p.stato]?.bg || '#f5f5f5',
+                          color: statoLabel[p.stato]?.color || '#666',
+                          fontSize: '0.75rem',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.05em',
+                          borderRadius: '3px'
+                        }}>
+                          {p.stato}
+                        </span>
+                      </td>
+                      <td style={{ padding: '0.8rem', textAlign: 'right' }}>
+                        <button onClick={() => handleModifica(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
+                        <button onClick={() => handleStampaPDF(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
+                        <button onClick={() => handleConvertiContratto(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Contratto</button>
+                        <button onClick={() => handleElimina(p.numero)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
-      <div style={{ marginTop: '2rem', padding: '1rem', background: '#f8f8f8', border: '1px solid #e0e0e0', borderRadius: '4px' }}>
-        <p style={{ fontSize: '0.8rem', color: '#666', margin: 0 }}>
-          Per inviare il PDF via WhatsApp: clicca "Anteprima PDF", nella finestra di stampa scegli "Salva come PDF", poi usa il pulsante "Invia WhatsApp" per aprire la chat con il cliente e allegare il file.
-        </p>
-      </div>
+      {/* VISTA ARCHIVIO */}
+      {vista === 'archivio' && (
+        <div>
+          {/* FILTRI ARCHIVIO */}
+          <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              value={ricercaArchivio}
+              onChange={(e) => setRicercaArchivio(e.target.value)}
+              placeholder="Cerca per cliente, prodotto o numero..."
+              style={{ ...inputStyle, maxWidth: '350px' }}
+            />
+            <select
+              value={filtroAnno}
+              onChange={(e) => setFiltroAnno(e.target.value)}
+              style={{ ...inputStyle, maxWidth: '150px' }}
+            >
+              <option value="">Tutti gli anni</option>
+              {anniDisponibili.map(anno => (
+                <option key={anno} value={anno}>{anno}</option>
+              ))}
+            </select>
+            {(ricercaArchivio || filtroAnno) && (
+              <button
+                onClick={() => { setRicercaArchivio(''); setFiltroAnno(''); }}
+                style={{ ...buttonSecondaryStyle, padding: '0.5rem 1rem', fontSize: '0.75rem' }}
+              >
+                Resetta filtri
+              </button>
+            )}
+          </div>
+
+          {preventiviArchivioFiltrati.length === 0 ? (
+            <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
+              {preventiviArchivio.length === 0
+                ? 'Nessun preventivo in archivio. I preventivi accettati o convertiti appariranno qui.'
+                : 'Nessun risultato per i filtri selezionati.'}
+            </div>
+          ) : (
+            <div style={{ border: '1px solid #e5e5e5' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Numero</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Data</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Cliente</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prodotto</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prezzo</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Stato</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preventiviArchivioFiltrati.map(p => (
+                    <tr key={p.numero} style={{ borderBottom: '1px solid #eee' }}>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{p.numero}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(p.data).toLocaleDateString('it-IT')}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nomeCliente}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.nomeProdotto}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.prezzo ? `Euro ${p.prezzo}` : '-'}</td>
+                      <td style={{ padding: '0.8rem' }}>
+                        <span style={{
+                          padding: '0.2rem 0.6rem',
+                          background: statoLabel[p.stato]?.bg || '#f5f5f5',
+                          color: statoLabel[p.stato]?.color || '#666',
+                          fontSize: '0.75rem',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.05em',
+                          borderRadius: '3px'
+                        }}>
+                          {p.stato}
+                        </span>
+                      </td>
+                      <td style={{ padding: '0.8rem', textAlign: 'right' }}>
+                        <button onClick={() => handleModifica(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Vedi</button>
+                        <button onClick={() => handleStampaPDF(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
+                        {p.stato === 'accettato' && (
+                          <button onClick={() => handleConvertiContratto(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Contratto</button>
+                        )}
+                        <button onClick={() => handleRiapri(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Riapri</button>
+                        <button onClick={() => handleElimina(p.numero)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
