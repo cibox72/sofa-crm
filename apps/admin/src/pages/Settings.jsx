@@ -3,97 +3,94 @@ import React, { useState, useEffect } from 'react';
 const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
 
 function Settings() {
-  const [saved, setSaved] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [form, setForm] = useState({
-    nomeAzienda: '',
-    indirizzo: '',
-    citta: '',
+  const [negozio, setNegozio] = useState({
+    company_name: '',
+    logo_url: '',
+    address: '',
+    phone: '',
+    city: '',
+    vat_number: '',
     cap: '',
     provincia: '',
-    pIva: '',
-    codiceFiscale: '',
-    telefono: '',
+    codice_fiscale: '',
     email: '',
-    sitoWeb: '',
+    sito_web: '',
     iban: '',
     banca: '',
-    intestatarioConto: '',
-    logo: ''
+    intestatario_conto: ''
   });
+  const [messaggio, setMessaggio] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetch(`${API_URL}/api/negozio`)
+    const token = localStorage.getItem('sofa_token');
+    fetch(`${API_URL}/api/admin/company`, {
+      headers: { 'Authorization': 'Basic ' + token }
+    })
       .then(res => res.json())
       .then(data => {
         if (data && data.id) {
-          setForm({
-            nomeAzienda: data.nome_azienda || '',
-            indirizzo: data.indirizzo || '',
-            citta: data.citta || '',
+          setNegozio({
+            company_name: data.company_name || '',
+            logo_url: data.logo_url || '',
+            address: data.address || '',
+            phone: data.phone || '',
+            city: data.city || '',
+            vat_number: data.vat_number || '',
             cap: data.cap || '',
             provincia: data.provincia || '',
-            pIva: data.p_iva || '',
-            codiceFiscale: data.codice_fiscale || '',
-            telefono: data.telefono || '',
+            codice_fiscale: data.codice_fiscale || '',
             email: data.email || '',
-            sitoWeb: data.sito_web || '',
+            sito_web: data.sito_web || '',
             iban: data.iban || '',
             banca: data.banca || '',
-            intestatarioConto: data.intestatario_conto || '',
-            logo: data.logo || ''
+            intestatario_conto: data.intestatario_conto || ''
           });
         }
         setLoading(false);
       })
       .catch(err => {
-        setError('Errore nel caricamento dei dati: ' + err.message);
+        setMessaggio('Errore nel caricamento: ' + err.message);
         setLoading(false);
       });
   }, []);
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-    setSaved(false);
-    setError('');
+    setNegozio({ ...negozio, [e.target.name]: e.target.value });
+    setMessaggio('');
   };
 
-  const handleLogoUpload = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        setError('Il logo deve essere inferiore a 2 MB');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setForm({ ...form, logo: reader.result });
-        setSaved(false);
-      };
-      reader.readAsDataURL(file);
+  const handleSalva = async () => {
+    if (!negozio.company_name.trim()) {
+      setMessaggio('Inserire il nome dell\'azienda');
+      return;
     }
-  };
 
-  const handleSave = () => {
-    setSaved(false);
-    setError('');
+    setSaving(true);
+    const token = localStorage.getItem('sofa_token');
 
-    fetch(`${API_URL}/api/negozio`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form)
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (data.ok) {
-          setSaved(true);
-          setTimeout(() => setSaved(false), 3000);
-        } else {
-          setError('Errore nel salvataggio');
-        }
-      })
-      .catch(err => setError('Errore: ' + err.message));
+    try {
+      const res = await fetch(`${API_URL}/api/admin/company`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Basic ' + token
+        },
+        body: JSON.stringify(negozio)
+      });
+
+      if (res.ok) {
+        setMessaggio('Impostazioni salvate correttamente');
+        setTimeout(() => setMessaggio(''), 2000);
+      } else {
+        setMessaggio('Errore nel salvataggio');
+      }
+    } catch (err) {
+      setMessaggio('Errore: ' + err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const inputStyle = {
@@ -117,127 +114,126 @@ function Settings() {
     fontWeight: '500'
   };
 
-  const sectionStyle = {
-    marginBottom: '2.5rem',
-    paddingBottom: '2rem',
-    borderBottom: '1px solid #eee'
+  const buttonStyle = {
+    padding: '0.7rem 1.5rem',
+    background: '#111',
+    color: '#fff',
+    border: 'none',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    fontSize: '0.8rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em'
   };
 
   if (loading) {
-    return <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>Caricamento dati...</div>;
+    return <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>Caricamento impostazioni...</div>;
   }
 
   return (
-    <div style={{ maxWidth: '800px', margin: '0 auto' }}>
+    <div style={{ maxWidth: '900px' }}>
       <div style={{ marginBottom: '2rem' }}>
-        <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.5rem' }}>Impostazioni Negozio</h2>
+        <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Impostazioni</h2>
         <p style={{ color: '#666', fontSize: '0.9rem' }}>
-          Inserisci i dati della tua attivita. Queste informazioni appariranno su preventivi, contratti e comunicazioni.
+          Dati aziendali usati in preventivi, contratti e PDF.
         </p>
       </div>
 
-      {error && (
-        <div style={{ padding: '0.8rem', background: '#ffebee', color: '#c62828', borderRadius: '4px', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
-          {error}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Nome azienda *</label>
+          <input type="text" name="company_name" value={negozio.company_name} onChange={handleChange} placeholder="Es. Piero Di Simone Salotti" style={inputStyle} />
+        </div>
+
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Logo (URL immagine)</label>
+          <input type="text" name="logo_url" value={negozio.logo_url} onChange={handleChange} placeholder="https://..." style={inputStyle} />
+          {negozio.logo_url && (
+            <img src={negozio.logo_url} alt="Logo" style={{ marginTop: '0.8rem', maxWidth: '150px', maxHeight: '80px', border: '1px solid #e0e0e0', borderRadius: '4px' }} onError={(e) => { e.target.style.display = 'none'; }} />
+          )}
+        </div>
+
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>Indirizzo</label>
+          <input type="text" name="address" value={negozio.address} onChange={handleChange} placeholder="Es. Via Cimabue 13" style={inputStyle} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>Citta</label>
+          <input type="text" name="city" value={negozio.city} onChange={handleChange} placeholder="Es. Canicatti" style={inputStyle} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>CAP</label>
+          <input type="text" name="cap" value={negozio.cap} onChange={handleChange} placeholder="92024" style={inputStyle} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>Provincia</label>
+          <input type="text" name="provincia" value={negozio.provincia} onChange={handleChange} placeholder="AG" style={inputStyle} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>Telefono</label>
+          <input type="text" name="phone" value={negozio.phone} onChange={handleChange} placeholder="Es. 0922..." style={inputStyle} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>Email</label>
+          <input type="email" name="email" value={negozio.email} onChange={handleChange} placeholder="Es. info@negozio.it" style={inputStyle} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>Partita IVA</label>
+          <input type="text" name="vat_number" value={negozio.vat_number} onChange={handleChange} placeholder="IT12345678901" style={inputStyle} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>Codice Fiscale</label>
+          <input type="text" name="codice_fiscale" value={negozio.codice_fiscale} onChange={handleChange} placeholder="..." style={inputStyle} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>Sito web</label>
+          <input type="text" name="sito_web" value={negozio.sito_web} onChange={handleChange} placeholder="Es. www.negozio.it" style={inputStyle} />
+        </div>
+
+        <div style={{ gridColumn: '1 / -1', paddingTop: '1rem', borderTop: '1px solid #e5e5e5', marginTop: '0.5rem' }}>
+          <label style={{ ...labelStyle, color: '#111', fontWeight: '600', marginBottom: '0.8rem' }}>Coordinate bancarie</label>
+        </div>
+
+        <div>
+          <label style={labelStyle}>Banca</label>
+          <input type="text" name="banca" value={negozio.banca} onChange={handleChange} placeholder="Es. Intesa Sanpaolo" style={inputStyle} />
+        </div>
+
+        <div>
+          <label style={labelStyle}>Intestatario conto</label>
+          <input type="text" name="intestatario_conto" value={negozio.intestatario_conto} onChange={handleChange} placeholder="Es. Piero Di Simone" style={inputStyle} />
+        </div>
+
+        <div style={{ gridColumn: '1 / -1' }}>
+          <label style={labelStyle}>IBAN</label>
+          <input type="text" name="iban" value={negozio.iban} onChange={handleChange} placeholder="IT60 X054 2811 1010 0000 0123 456" style={{ ...inputStyle, fontFamily: 'monospace' }} />
+        </div>
+      </div>
+
+      {messaggio && (
+        <div style={{
+          padding: '0.8rem',
+          background: messaggio.includes('correttamente') ? '#e8f5e9' : '#ffebee',
+          color: messaggio.includes('correttamente') ? '#2e7d32' : '#c62828',
+          borderRadius: '4px',
+          marginBottom: '1rem',
+          fontSize: '0.9rem'
+        }}>
+          {messaggio}
         </div>
       )}
 
-      <div style={sectionStyle}>
-        <h3 style={{ fontFamily: 'serif', fontSize: '1.2rem', marginBottom: '1.2rem', color: '#111' }}>Logo Azienda</h3>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
-          {form.logo ? (
-            <img src={form.logo} alt="Logo" style={{ width: '120px', height: '120px', objectFit: 'contain', border: '1px solid #e0e0e0', borderRadius: '4px', padding: '0.5rem' }} />
-          ) : (
-            <div style={{ width: '120px', height: '120px', border: '2px dashed #ccc', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999', fontSize: '0.85rem' }}>Nessun logo</div>
-          )}
-          <div>
-            <label style={{ display: 'inline-block', padding: '0.6rem 1.2rem', background: '#111', color: '#fff', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Carica logo
-              <input type="file" accept="image/*" onChange={handleLogoUpload} style={{ display: 'none' }} />
-            </label>
-            {form.logo && <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.5rem' }}>Formato consigliato: JPG o PNG, max 2 MB</p>}
-          </div>
-        </div>
-      </div>
-
-      <div style={sectionStyle}>
-        <h3 style={{ fontFamily: 'serif', fontSize: '1.2rem', marginBottom: '1.2rem', color: '#111' }}>Dati Aziendali</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem' }}>
-          <div style={{ gridColumn: '1 / -1' }}>
-            <label style={labelStyle}>Nome Azienda *</label>
-            <input type="text" name="nomeAzienda" value={form.nomeAzienda} onChange={handleChange} placeholder="Es. Sofa Design S.r.l." style={inputStyle} />
-          </div>
-          <div style={{ gridColumn: '1 / -1' }}>
-            <label style={labelStyle}>Indirizzo</label>
-            <input type="text" name="indirizzo" value={form.indirizzo} onChange={handleChange} placeholder="Via Roma 123" style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Citta</label>
-            <input type="text" name="citta" value={form.citta} onChange={handleChange} placeholder="Milano" style={inputStyle} />
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-            <div>
-              <label style={labelStyle}>CAP</label>
-              <input type="text" name="cap" value={form.cap} onChange={handleChange} placeholder="20100" style={inputStyle} />
-            </div>
-            <div>
-              <label style={labelStyle}>Provincia</label>
-              <input type="text" name="provincia" value={form.provincia} onChange={handleChange} placeholder="MI" style={inputStyle} />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div style={sectionStyle}>
-        <h3 style={{ fontFamily: 'serif', fontSize: '1.2rem', marginBottom: '1.2rem', color: '#111' }}>Contatti e Dati Fiscali</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem' }}>
-          <div>
-            <label style={labelStyle}>Partita IVA</label>
-            <input type="text" name="pIva" value={form.pIva} onChange={handleChange} placeholder="01234567890" style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Codice Fiscale</label>
-            <input type="text" name="codiceFiscale" value={form.codiceFiscale} onChange={handleChange} placeholder="01234567890" style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Telefono</label>
-            <input type="text" name="telefono" value={form.telefono} onChange={handleChange} placeholder="+39 02 1234567" style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Email</label>
-            <input type="email" name="email" value={form.email} onChange={handleChange} placeholder="info@sofadesign.it" style={inputStyle} />
-          </div>
-          <div style={{ gridColumn: '1 / -1' }}>
-            <label style={labelStyle}>Sito Web</label>
-            <input type="text" name="sitoWeb" value={form.sitoWeb} onChange={handleChange} placeholder="www.sofadesign.it" style={inputStyle} />
-          </div>
-        </div>
-      </div>
-
-      <div style={sectionStyle}>
-        <h3 style={{ fontFamily: 'serif', fontSize: '1.2rem', marginBottom: '1.2rem', color: '#111' }}>Dati Bancari</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem' }}>
-          <div style={{ gridColumn: '1 / -1' }}>
-            <label style={labelStyle}>Intestatario Conto</label>
-            <input type="text" name="intestatarioConto" value={form.intestatarioConto} onChange={handleChange} placeholder="Sofa Design S.r.l." style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Banca</label>
-            <input type="text" name="banca" value={form.banca} onChange={handleChange} placeholder="Intesa Sanpaolo" style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>IBAN</label>
-            <input type="text" name="iban" value={form.iban} onChange={handleChange} placeholder="IT00 X000 0000 0000 0000 0000 000" style={inputStyle} />
-          </div>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-        <button onClick={handleSave} style={{ padding: '0.8rem 2rem', background: '#111', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-          Salva impostazioni
-        </button>
-        {saved && <span style={{ color: '#2e7d32', fontSize: '0.9rem' }}>Impostazioni salvate correttamente</span>}
-      </div>
+      <button onClick={handleSalva} disabled={saving} style={{ ...buttonStyle, opacity: saving ? 0.6 : 1 }}>
+        {saving ? 'Salvataggio in corso...' : 'Salva impostazioni'}
+      </button>
     </div>
   );
 }
