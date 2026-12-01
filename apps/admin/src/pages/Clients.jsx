@@ -1,32 +1,49 @@
 import React, { useState, useEffect } from 'react';
 
+const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
+
 function Clients() {
   const [clienti, setClienti] = useState([]);
   const [modalita, setModalita] = useState('lista');
   const [clienteCorrente, setClienteCorrente] = useState(null);
   const [messaggio, setMessaggio] = useState('');
   const [ricerca, setRicerca] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const salvati = localStorage.getItem('clienti_archivio');
-    if (salvati) {
-      setClienti(JSON.parse(salvati));
-    }
+    caricaClienti();
   }, []);
+
+  const caricaClienti = () => {
+    setLoading(true);
+    const token = localStorage.getItem('sofa_token');
+    fetch(`${API_URL}/api/admin/customers`, {
+      headers: { 'Authorization': 'Basic ' + token }
+    })
+      .then(res => {
+        if (!res.ok) throw new Error('Errore nel caricamento');
+        return res.json();
+      })
+      .then(data => {
+        setClienti(data || []);
+        setLoading(false);
+      })
+      .catch(err => {
+        setMessaggio('Errore: ' + err.message);
+        setLoading(false);
+      });
+  };
 
   const formVuoto = {
     id: '',
-    nome: '',
-    cognome: '',
-    telefono: '',
+    name: '',
+    surname: '',
     email: '',
-    indirizzo: '',
-    citta: '',
-    cap: '',
-    provincia: '',
-    pIva: '',
-    codiceFiscale: '',
-    note: ''
+    phone: '',
+    address: '',
+    city: '',
+    notes: ''
   };
 
   const [form, setForm] = useState(formVuoto);
@@ -36,64 +53,100 @@ function Clients() {
     setMessaggio('');
   };
 
-  const generaId = () => {
-    return 'CLI-' + Date.now().toString().slice(-6);
-  };
-
   const handleNuovo = () => {
-    setForm({ ...formVuoto, id: generaId() });
+    setForm({ ...formVuoto });
     setClienteCorrente(null);
     setModalita('form');
   };
 
   const handleModifica = (cliente) => {
-    setForm(cliente);
+    setForm({
+      id: cliente.id,
+      name: cliente.name || '',
+      surname: cliente.surname || '',
+      email: cliente.email || '',
+      phone: cliente.phone || '',
+      address: cliente.address || '',
+      city: cliente.city || '',
+      notes: cliente.notes || ''
+    });
     setClienteCorrente(cliente.id);
     setModalita('form');
   };
 
-  const handleElimina = (id) => {
-    if (window.confirm('Eliminare questo cliente?')) {
-      const aggiornati = clienti.filter(c => c.id !== id);
-      setClienti(aggiornati);
-      localStorage.setItem('clienti_archivio', JSON.stringify(aggiornati));
+  const handleElimina = async (id) => {
+    if (!window.confirm('Eliminare questo cliente?')) return;
+
+    const token = localStorage.getItem('sofa_token');
+    try {
+      const res = await fetch(`${API_URL}/api/admin/customers/${id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': 'Basic ' + token }
+      });
+      if (res.ok) {
+        setClienti(clienti.filter(c => c.id !== id));
+        setMessaggio('Cliente eliminato');
+        setTimeout(() => setMessaggio(''), 2000);
+      } else {
+        setMessaggio('Errore nell\'eliminazione');
+      }
+    } catch (err) {
+      setMessaggio('Errore: ' + err.message);
     }
   };
 
-  const handleSalva = () => {
-    if (!form.nome.trim() && !form.cognome.trim()) {
-      setMessaggio('Inserire almeno il nome o il cognome del cliente');
+  const handleSalva = async () => {
+    if (!form.name.trim() && !form.surname.trim()) {
+      setMessaggio('Inserire almeno il nome o il cognome');
       return;
     }
 
-    let aggiornati;
-    if (clienteCorrente) {
-      aggiornati = clienti.map(c => c.id === form.id ? form : c);
-    } else {
-      aggiornati = [...clienti, form];
-    }
+    setSaving(true);
+    const token = localStorage.getItem('sofa_token');
+    const method = clienteCorrente ? 'PUT' : 'POST';
+    const url = clienteCorrente
+      ? `${API_URL}/api/admin/customers/${clienteCorrente}`
+      : `${API_URL}/api/admin/customers`;
 
-    setClienti(aggiornati);
-    localStorage.setItem('clienti_archivio', JSON.stringify(aggiornati));
-    setMessaggio('Cliente salvato correttamente');
-    setTimeout(() => {
-      setModalita('lista');
-      setMessaggio('');
-    }, 1500);
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Basic ' + token
+        },
+        body: JSON.stringify(form)
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setMessaggio('Cliente salvato correttamente');
+        await caricaClienti();
+        setTimeout(() => {
+          setModalita('lista');
+          setMessaggio('');
+        }, 1000);
+      } else {
+        setMessaggio('Errore nel salvataggio');
+      }
+    } catch (err) {
+      setMessaggio('Errore: ' + err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleInviaWhatsApp = (cliente) => {
-    if (!cliente.telefono) {
+    if (!cliente.phone) {
       setMessaggio('Il cliente non ha un numero di telefono');
       return;
     }
-    const negozio = JSON.parse(localStorage.getItem('negozio_dati') || '{}');
-    const nomeNegozio = negozio.nomeAzienda || 'Piero Di Simone Salotti';
-    const messaggio = `Gentile ${cliente.nome || cliente.cognome},\n\n` +
+    const nomeCompleto = `${cliente.name || ''} ${cliente.surname || ''}`.trim();
+    const messaggio = `Gentile ${nomeCompleto},\n\n` +
       `siamo lieti di contattarLa.\n` +
       `Restiamo a disposizione per qualsiasi informazione.\n\n` +
-      `Cordiali saluti,\n${nomeNegozio}`;
-    const numeroPulito = cliente.telefono.replace(/[^0-9]/g, '');
+      `Cordiali saluti,\nPiero Di Simone Salotti`;
+    const numeroPulito = cliente.phone.replace(/[^0-9]/g, '');
     window.open(`https://wa.me/${numeroPulito}?text=${encodeURIComponent(messaggio)}`, '_blank');
   };
 
@@ -138,19 +191,21 @@ function Clients() {
     border: '1px solid #111'
   };
 
-  // Filtro ricerca
   const clientiFiltrati = clienti.filter(c => {
     const q = ricerca.toLowerCase();
     return (
-      (c.nome || '').toLowerCase().includes(q) ||
-      (c.cognome || '').toLowerCase().includes(q) ||
+      (c.name || '').toLowerCase().includes(q) ||
+      (c.surname || '').toLowerCase().includes(q) ||
       (c.email || '').toLowerCase().includes(q) ||
-      (c.telefono || '').includes(q) ||
-      (c.citta || '').toLowerCase().includes(q)
+      (c.phone || '').includes(q) ||
+      (c.city || '').toLowerCase().includes(q)
     );
   });
 
-  // VISTA LISTA
+  if (loading) {
+    return <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>Caricamento clienti...</div>;
+  }
+
   if (modalita === 'lista') {
     return (
       <div>
@@ -196,14 +251,13 @@ function Clients() {
               <tbody>
                 {clientiFiltrati.map(c => (
                   <tr key={c.id} style={{ borderBottom: '1px solid #eee' }}>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace', color: '#555' }}>{c.id}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace', color: '#555' }}>{c.customer_code}</td>
                     <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>
-                      {c.nome} {c.cognome}
-                      {c.pIva && <span style={{ display: 'block', fontSize: '0.75rem', color: '#888', fontWeight: 'normal' }}>P.IVA: {c.pIva}</span>}
+                      {c.name} {c.surname}
                     </td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.telefono || '-'}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.phone || '-'}</td>
                     <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.email || '-'}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.citta || '-'}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.city || '-'}</td>
                     <td style={{ padding: '0.8rem', textAlign: 'right' }}>
                       <button onClick={() => handleModifica(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
                       <button onClick={() => handleInviaWhatsApp(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>WhatsApp</button>
@@ -219,7 +273,6 @@ function Clients() {
     );
   }
 
-  // VISTA FORM
   return (
     <div style={{ maxWidth: '900px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
@@ -227,9 +280,11 @@ function Clients() {
           <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>
             {clienteCorrente ? 'Modifica cliente' : 'Nuovo cliente'}
           </h2>
-          <p style={{ color: '#666', fontSize: '0.9rem' }}>
-            Codice: <strong style={{ fontFamily: 'monospace' }}>{form.id}</strong>
-          </p>
+          {clienteCorrente && (
+            <p style={{ color: '#666', fontSize: '0.9rem' }}>
+              Codice: <strong style={{ fontFamily: 'monospace' }}>{form.customer_code || clienteCorrente}</strong>
+            </p>
+          )}
         </div>
         <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Torna alla lista</button>
       </div>
@@ -237,15 +292,15 @@ function Clients() {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
         <div>
           <label style={labelStyle}>Nome *</label>
-          <input type="text" name="nome" value={form.nome} onChange={handleChange} placeholder="Es. Mario" style={inputStyle} />
+          <input type="text" name="name" value={form.name} onChange={handleChange} placeholder="Es. Mario" style={inputStyle} />
         </div>
         <div>
           <label style={labelStyle}>Cognome</label>
-          <input type="text" name="cognome" value={form.cognome} onChange={handleChange} placeholder="Es. Rossi" style={inputStyle} />
+          <input type="text" name="surname" value={form.surname} onChange={handleChange} placeholder="Es. Rossi" style={inputStyle} />
         </div>
         <div>
           <label style={labelStyle}>Telefono</label>
-          <input type="text" name="telefono" value={form.telefono} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
+          <input type="text" name="phone" value={form.phone} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
         </div>
         <div>
           <label style={labelStyle}>Email</label>
@@ -253,41 +308,23 @@ function Clients() {
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>Indirizzo</label>
-          <input type="text" name="indirizzo" value={form.indirizzo} onChange={handleChange} placeholder="Es. Via Roma 123" style={inputStyle} />
+          <input type="text" name="address" value={form.address} onChange={handleChange} placeholder="Es. Via Roma 123" style={inputStyle} />
         </div>
-        <div>
+        <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>Citta</label>
-          <input type="text" name="citta" value={form.citta} onChange={handleChange} placeholder="Es. Milano" style={inputStyle} />
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-          <div>
-            <label style={labelStyle}>CAP</label>
-            <input type="text" name="cap" value={form.cap} onChange={handleChange} placeholder="20100" style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Provincia</label>
-            <input type="text" name="provincia" value={form.provincia} onChange={handleChange} placeholder="MI" style={inputStyle} />
-          </div>
-        </div>
-        <div>
-          <label style={labelStyle}>Partita IVA</label>
-          <input type="text" name="pIva" value={form.pIva} onChange={handleChange} placeholder="01234567890" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Codice Fiscale</label>
-          <input type="text" name="codiceFiscale" value={form.codiceFiscale} onChange={handleChange} placeholder="RSSMRA80A01H501U" style={inputStyle} />
+          <input type="text" name="city" value={form.city} onChange={handleChange} placeholder="Es. Canicatti" style={inputStyle} />
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>Note</label>
-          <textarea name="note" value={form.note} onChange={handleChange} rows="3" placeholder="Note sul cliente..." style={{ ...inputStyle, resize: 'vertical' }} />
+          <textarea name="notes" value={form.notes} onChange={handleChange} rows="3" placeholder="Note sul cliente..." style={{ ...inputStyle, resize: 'vertical' }} />
         </div>
       </div>
 
       {messaggio && (
         <div style={{
           padding: '0.8rem',
-          background: messaggio.includes('correttamente') ? '#e8f5e9' : '#ffebee',
-          color: messaggio.includes('correttamente') ? '#2e7d32' : '#c62828',
+          background: messaggio.includes('correttamente') || messaggio.includes('eliminato') ? '#e8f5e9' : '#ffebee',
+          color: messaggio.includes('correttamente') || messaggio.includes('eliminato') ? '#2e7d32' : '#c62828',
           borderRadius: '4px',
           marginBottom: '1rem',
           fontSize: '0.9rem'
@@ -297,7 +334,9 @@ function Clients() {
       )}
 
       <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <button onClick={handleSalva} style={buttonStyle}>Salva cliente</button>
+        <button onClick={handleSalva} disabled={saving} style={{ ...buttonStyle, opacity: saving ? 0.6 : 1 }}>
+          {saving ? 'Salvataggio...' : 'Salva cliente'}
+        </button>
         <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Annulla</button>
       </div>
     </div>
