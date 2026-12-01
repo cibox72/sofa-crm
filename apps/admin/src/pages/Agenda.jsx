@@ -1,32 +1,15 @@
 import React, { useState, useEffect } from 'react';
 
-const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
-
 function Agenda() {
   const [appuntamenti, setAppuntamenti] = useState([]);
-  const [modalita, setModalita] = useState('lista');
-  const [appuntamentoCorrente, setAppuntamentoCorrente] = useState(null);
+  const [dataSelezionata, setDataSelezionata] = useState(new Date().toISOString().split('T')[0]);
   const [messaggio, setMessaggio] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [filtroMese, setFiltroMese] = useState(new Date().toISOString().slice(0, 7));
+  const [showForm, setShowForm] = useState(false);
 
-  useEffect(() => {
-    fetch(`${API_URL}/api/agenda`)
-      .then(res => res.json())
-      .then(data => {
-        setAppuntamenti(data || []);
-        setLoading(false);
-      })
-      .catch(err => {
-        setMessaggio('Errore nel caricamento: ' + err.message);
-        setLoading(false);
-      });
-  }, []);
-
-  const formVuoto = {
+  // Form nuovo appuntamento
+  const [form, setForm] = useState({
     id: '',
-    data: new Date().toISOString().split('T')[0],
+    data: '',
     ora: '09:00',
     tipo: 'appuntamento',
     cliente: '',
@@ -34,138 +17,148 @@ function Agenda() {
     prodotto: '',
     note: '',
     stato: 'programmato'
+  });
+
+  useEffect(() => {
+    const a = localStorage.getItem('agenda_appuntamenti');
+    if (a) setAppuntamenti(JSON.parse(a));
+  }, []);
+
+  // Appuntamenti del giorno selezionato
+  const appuntamentiDelGiorno = appuntamenti
+    .filter(a => a.data === dataSelezionata)
+    .sort((a, b) => (a.ora || '').localeCompare(b.ora || ''));
+
+  // Info data selezionata
+  const dataObj = new Date(dataSelezionata + 'T00:00:00');
+  const giorniSettimana = ['Domenica', 'Lunedi', 'Martedi', 'Mercoledi', 'Giovedi', 'Venerdi', 'Sabato'];
+  const mesi = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+  const nomeGiorno = giorniSettimana[dataObj.getDay()];
+  const nomeMese = mesi[dataObj.getMonth()];
+  const numeroGiorno = dataObj.getDate();
+  const anno = dataObj.getFullYear();
+
+  // Navigazione date
+  const vaiAlGiornoPrecedente = () => {
+    const d = new Date(dataSelezionata + 'T00:00:00');
+    d.setDate(d.getDate() - 1);
+    setDataSelezionata(d.toISOString().split('T')[0]);
+    setShowForm(false);
   };
 
-  const [form, setForm] = useState(formVuoto);
-
-  const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-    setMessaggio('');
+  const vaiAlGiornoSuccessivo = () => {
+    const d = new Date(dataSelezionata + 'T00:00:00');
+    d.setDate(d.getDate() + 1);
+    setDataSelezionata(d.toISOString().split('T')[0]);
+    setShowForm(false);
   };
 
-  const handleNuovo = () => {
-    setForm({ ...formVuoto, id: 'APP-' + Date.now().toString().slice(-6) });
-    setAppuntamentoCorrente(null);
-    setModalita('form');
+  const vaiAdOggi = () => {
+    setDataSelezionata(new Date().toISOString().split('T')[0]);
+    setShowForm(false);
+  };
+
+  const handleSaltaAData = (e) => {
+    if (e.target.value) {
+      setDataSelezionata(e.target.value);
+      setShowForm(false);
+    }
+  };
+
+  // Form
+  const handleNuovoAppuntamento = () => {
+    setForm({
+      id: 'APP-' + Date.now().toString().slice(-6),
+      data: dataSelezionata,
+      ora: '09:00',
+      tipo: 'appuntamento',
+      cliente: '',
+      telefono: '',
+      prodotto: '',
+      note: '',
+      stato: 'programmato'
+    });
+    setShowForm(true);
   };
 
   const handleModifica = (app) => {
-    setForm({
-      id: app.id,
-      data: app.data,
-      ora: app.ora,
-      tipo: app.tipo,
-      cliente: app.cliente || '',
-      telefono: app.telefono || '',
-      prodotto: app.prodotto || '',
-      note: app.note || '',
-      stato: app.stato
-    });
-    setAppuntamentoCorrente(app.id);
-    setModalita('form');
+    setForm({ ...app });
+    setShowForm(true);
   };
 
-  const handleElimina = (id) => {
-    if (window.confirm('Eliminare questo appuntamento?')) {
-      setSaving(true);
-      fetch(`${API_URL}/api/agenda/${id}`, { method: 'DELETE' })
-        .then(res => res.json())
-        .then(() => {
-          const aggiornati = appuntamenti.filter(a => a.id !== id);
-          setAppuntamenti(aggiornati);
-          setSaving(false);
-        })
-        .catch(err => {
-          setMessaggio('Errore: ' + err.message);
-          setSaving(false);
-        });
-    }
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
   };
 
   const handleSalva = () => {
-    if (!form.data.trim()) {
-      setMessaggio('Inserire la data');
-      return;
-    }
     if (!form.ora.trim()) {
       setMessaggio('Inserire l\'ora');
       return;
     }
 
-    setSaving(true);
-    const method = appuntamentoCorrente ? 'PUT' : 'POST';
-    const url = appuntamentoCorrente
-      ? `${API_URL}/api/agenda/${form.id}`
-      : `${API_URL}/api/agenda`;
+    let aggiornati;
+    const esistente = appuntamenti.find(a => a.id === form.id);
+    if (esistente) {
+      aggiornati = appuntamenti.map(a => a.id === form.id ? form : a);
+    } else {
+      aggiornati = [...appuntamenti, form];
+    }
 
-    fetch(url, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form)
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (data.ok) {
-          fetch(`${API_URL}/api/agenda`)
-            .then(res => res.json())
-            .then(data => {
-              setAppuntamenti(data || []);
-              setMessaggio('Appuntamento salvato correttamente');
-              setSaving(false);
-              setTimeout(() => {
-                setModalita('lista');
-                setMessaggio('');
-              }, 1500);
-            });
-        } else {
-          setMessaggio('Errore nel salvataggio');
-          setSaving(false);
-        }
-      })
-      .catch(err => {
-        setMessaggio('Errore: ' + err.message);
-        setSaving(false);
-      });
+    setAppuntamenti(aggiornati);
+    localStorage.setItem('agenda_appuntamenti', JSON.stringify(aggiornati));
+    setMessaggio('Appuntamento salvato');
+    setShowForm(false);
+    setTimeout(() => setMessaggio(''), 2000);
+  };
+
+  const handleElimina = (id) => {
+    if (window.confirm('Eliminare questo appuntamento?')) {
+      const aggiornati = appuntamenti.filter(a => a.id !== id);
+      setAppuntamenti(aggiornati);
+      localStorage.setItem('agenda_appuntamenti', JSON.stringify(aggiornati));
+      if (showForm) setShowForm(false);
+    }
   };
 
   const handleCambiaStato = (id, nuovoStato) => {
-    const app = appuntamenti.find(a => a.id === id);
-    if (!app) return;
-    fetch(`${API_URL}/api/agenda/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...app, stato: nuovoStato })
-    })
-      .then(res => res.json())
-      .then(() => {
-        fetch(`${API_URL}/api/agenda`)
-          .then(res => res.json())
-          .then(data => setAppuntamenti(data || []));
-      });
+    const aggiornati = appuntamenti.map(a =>
+      a.id === id ? { ...a, stato: nuovoStato } : a
+    );
+    setAppuntamenti(aggiornati);
+    localStorage.setItem('agenda_appuntamenti', JSON.stringify(aggiornati));
   };
 
-  const appuntamentiFiltrati = appuntamenti.filter(a => a.data && a.data.startsWith(filtroMese));
+  // Ore da visualizzare (8-22)
+  const ore = [];
+  for (let i = 8; i <= 22; i++) {
+    ore.push(i.toString().padStart(2, '0') + ':00');
+  }
 
-  const tipoLabel = {
-    appuntamento: { bg: '#e3f2fd', color: '#1565c0', testo: 'Appuntamento' },
-    consegna: { bg: '#e8f5e9', color: '#2e7d32', testo: 'Consegna' },
-    sopralluogo: { bg: '#fff3e0', color: '#e65100', testo: 'Sopralluogo' },
-    chiamata: { bg: '#f3e5f5', color: '#6a1b9a', testo: 'Chiamata' },
-    altro: { bg: '#f5f5f5', color: '#666', testo: 'Altro' }
+  // Trova appuntamento per ogni ora
+  const getAppuntamentoPerOra = (ora) => {
+    return appuntamentiDelGiorno.find(a => a.ora && a.ora.startsWith(ora.split(':')[0]));
+  };
+
+  const tipoColore = {
+    appuntamento: '#1565c0',
+    consegna: '#2e7d32',
+    sopralluogo: '#e65100',
+    chiamata: '#6a1b9a',
+    altro: '#666'
   };
 
   const statoLabel = {
-    programmato: { bg: '#fff9c4', color: '#f57f17', testo: 'Programmato' },
-    completato: { bg: '#e8f5e9', color: '#2e7d32', testo: 'Completato' },
-    annullato: { bg: '#ffebee', color: '#c62828', testo: 'Annullato' }
+    programmato: 'Programmato',
+    completato: 'Completato',
+    annullato: 'Annullato'
   };
 
   const inputStyle = {
     width: '100%',
-    padding: '0.7rem',
+    padding: '0.6rem',
     border: '1px solid #e0e0e0',
-    borderRadius: '4px',
-    fontSize: '0.9rem',
+    borderRadius: '3px',
+    fontSize: '0.85rem',
     fontFamily: 'inherit',
     boxSizing: 'border-box',
     background: '#fff'
@@ -173,25 +166,25 @@ function Agenda() {
 
   const labelStyle = {
     display: 'block',
-    fontSize: '0.75rem',
+    fontSize: '0.7rem',
     textTransform: 'uppercase',
     letterSpacing: '0.08em',
     color: '#555',
-    marginBottom: '0.4rem',
+    marginBottom: '0.3rem',
     fontWeight: '500'
   };
 
   const buttonStyle = {
-    padding: '0.7rem 1.5rem',
+    padding: '0.6rem 1rem',
     background: '#111',
     color: '#fff',
     border: 'none',
-    borderRadius: '4px',
+    borderRadius: '3px',
     cursor: 'pointer',
-    fontSize: '0.8rem',
+    fontSize: '0.75rem',
     textTransform: 'uppercase',
     letterSpacing: '0.08em',
-    marginRight: '0.5rem'
+    width: '100%'
   };
 
   const buttonSecondaryStyle = {
@@ -201,185 +194,295 @@ function Agenda() {
     border: '1px solid #111'
   };
 
-  if (loading) {
-    return <div style={{ padding: '3rem', textAlign: 'center', color: '#666' }}>Caricamento agenda...</div>;
-  }
+  return (
+    <div style={{ display: 'flex', gap: '1.5rem', minHeight: 'calc(100vh - 140px)' }}>
 
-  if (modalita === 'lista') {
-    return (
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
-          <div>
-            <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Agenda</h2>
-            <p style={{ color: '#666', fontSize: '0.9rem' }}>
-              {appuntamentiFiltrati.length} {appuntamentiFiltrati.length === 1 ? 'appuntamento' : 'appuntamenti'} nel mese selezionato
-            </p>
-          </div>
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-            <label style={{ fontSize: '0.85rem', color: '#555' }}>Mese:</label>
-            <input
-              type="month"
-              value={filtroMese}
-              onChange={(e) => setFiltroMese(e.target.value)}
-              style={{ padding: '0.5rem', border: '1px solid #e0e0e0', borderRadius: '4px', fontSize: '0.9rem' }}
-            />
-            <button onClick={handleNuovo} style={buttonStyle}>Nuovo appuntamento</button>
-          </div>
+      {/* ===== COLONNA SINISTRA: NAVIGAZIONE DATE ===== */}
+      <aside style={{ width: '240px', flexShrink: 0, borderRight: '1px solid #e5e5e5', paddingRight: '1.5rem' }}>
+        <h3 style={{ fontFamily: 'serif', fontSize: '1.1rem', marginBottom: '1rem', color: '#111' }}>Navigazione</h3>
+
+        {/* Vai a data */}
+        <div style={{ marginBottom: '1.5rem' }}>
+          <label style={labelStyle}>Vai a data</label>
+          <input
+            type="date"
+            value={dataSelezionata}
+            onChange={handleSaltaAData}
+            style={inputStyle}
+          />
         </div>
 
-        {appuntamentiFiltrati.length === 0 ? (
-          <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
-            Nessun appuntamento nel mese selezionato. Clicca "Nuovo appuntamento" per iniziare.
-          </div>
+        {/* Pulsanti navigazione */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1.5rem' }}>
+          <button onClick={vaiAlGiornoPrecedente} style={buttonSecondaryStyle}>Giorno precedente</button>
+          <button onClick={vaiAdOggi} style={buttonStyle}>Oggi</button>
+          <button onClick={vaiAlGiornoSuccessivo} style={buttonSecondaryStyle}>Giorno successivo</button>
+        </div>
+
+        {/* Lista appuntamenti del giorno */}
+        <h4 style={{ fontFamily: 'serif', fontSize: '0.95rem', marginBottom: '0.8rem', color: '#111', borderBottom: '1px solid #e5e5e5', paddingBottom: '0.5rem' }}>
+          Appuntamenti del giorno
+        </h4>
+
+        {appuntamentiDelGiorno.length === 0 ? (
+          <p style={{ fontSize: '0.85rem', color: '#888', fontStyle: 'italic' }}>Nessun appuntamento</p>
         ) : (
-          <div style={{ border: '1px solid #e5e5e5' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Data</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Ora</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Tipo</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Cliente</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prodotto</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Stato</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
-                </tr>
-              </thead>
-              <tbody>
-                {appuntamentiFiltrati.sort((a, b) => (a.data + a.ora).localeCompare(b.data + b.ora)).map(a => (
-                  <tr key={a.id} style={{ borderBottom: '1px solid #eee' }}>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(a.data).toLocaleDateString('it-IT')}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{a.ora}</td>
-                    <td style={{ padding: '0.8rem' }}>
-                      <span style={{
-                        padding: '0.2rem 0.6rem',
-                        background: tipoLabel[a.tipo]?.bg || '#f5f5f5',
-                        color: tipoLabel[a.tipo]?.color || '#666',
-                        fontSize: '0.75rem',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                        borderRadius: '3px'
-                      }}>
-                        {tipoLabel[a.tipo]?.testo || a.tipo}
-                      </span>
-                    </td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{a.cliente || '-'}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{a.prodotto || '-'}</td>
-                    <td style={{ padding: '0.8rem' }}>
-                      <select
-                        value={a.stato}
-                        onChange={(e) => handleCambiaStato(a.id, e.target.value)}
-                        style={{
-                          padding: '0.3rem 0.5rem',
-                          background: statoLabel[a.stato]?.bg || '#f5f5f5',
-                          color: statoLabel[a.stato]?.color || '#666',
-                          border: 'none',
-                          borderRadius: '3px',
-                          fontSize: '0.75rem',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <option value="programmato">Programmato</option>
-                        <option value="completato">Completato</option>
-                        <option value="annullato">Annullato</option>
-                      </select>
-                    </td>
-                    <td style={{ padding: '0.8rem', textAlign: 'right' }}>
-                      <button onClick={() => handleModifica(a)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
-                      <button onClick={() => handleElimina(a.id)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            {appuntamentiDelGiorno.map(a => (
+              <div
+                key={a.id}
+                onClick={() => handleModifica(a)}
+                style={{
+                  padding: '0.7rem',
+                  borderLeft: `3px solid ${tipoColore[a.tipo] || '#666'}`,
+                  background: '#fafafa',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s'
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = '#f0f0f0'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = '#fafafa'; }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.3rem' }}>
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.85rem', fontWeight: '600', color: '#111' }}>{a.ora}</span>
+                  <select
+                    value={a.stato}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => handleCambiaStato(a.id, e.target.value)}
+                    style={{
+                      fontSize: '0.7rem',
+                      padding: '0.15rem 0.3rem',
+                      border: 'none',
+                      borderRadius: '2px',
+                      background: a.stato === 'completato' ? '#e8f5e9' : a.stato === 'annullato' ? '#ffebee' : '#fff9c4',
+                      color: a.stato === 'completato' ? '#2e7d32' : a.stato === 'annullato' ? '#c62828' : '#f57f17',
+                      cursor: 'pointer',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.05em'
+                    }}
+                  >
+                    <option value="programmato">Programmato</option>
+                    <option value="completato">Completato</option>
+                    <option value="annullato">Annullato</option>
+                  </select>
+                </div>
+                <div style={{ fontSize: '0.85rem', fontWeight: '500', color: '#111' }}>{a.cliente || 'Senza cliente'}</div>
+                {a.prodotto && <div style={{ fontSize: '0.75rem', color: '#666', marginTop: '0.2rem' }}>{a.prodotto}</div>}
+              </div>
+            ))}
           </div>
         )}
-      </div>
-    );
-  }
+      </aside>
 
-  return (
-    <div style={{ maxWidth: '800px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-        <div>
-          <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>
-            {appuntamentoCorrente ? 'Modifica appuntamento' : 'Nuovo appuntamento'}
-          </h2>
-          <p style={{ color: '#666', fontSize: '0.9rem' }}>
-            Codice: <strong style={{ fontFamily: 'monospace' }}>{form.id}</strong>
+      {/* ===== COLONNA CENTRALE: PAGINA AGENDA GIORNALIERA ===== */}
+      <main style={{ flex: 1, border: '1px solid #e5e5e5', background: '#fff', padding: '2rem 2.5rem' }}>
+        {/* Intestazione pagina */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #111', paddingBottom: '1rem', marginBottom: '2rem' }}>
+          <div>
+            <div style={{ fontSize: '4rem', fontFamily: 'serif', fontWeight: '300', lineHeight: '1', color: '#111' }}>
+              {numeroGiorno}
+            </div>
+            <div style={{ fontSize: '0.85rem', color: '#666', marginTop: '0.3rem' }}>
+              {nomeGiorno} {numeroGiorno} {nomeMese}
+            </div>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: '1.5rem', fontFamily: 'serif', color: '#c62828', fontWeight: '300' }}>{anno}</div>
+            <div style={{ fontSize: '0.75rem', color: '#888', marginTop: '0.3rem' }}>Settimana {getSettimana(dataObj)}</div>
+          </div>
+        </div>
+
+        {/* Righe orarie */}
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          {ore.map(ora => {
+            const app = getAppuntamentoPerOra(ora);
+            return (
+              <div
+                key={ora}
+                style={{
+                  display: 'flex',
+                  borderBottom: '1px solid #e8e8e8',
+                  minHeight: '48px',
+                  alignItems: 'flex-start'
+                }}
+              >
+                <div style={{
+                  width: '60px',
+                  flexShrink: 0,
+                  fontSize: '0.8rem',
+                  color: '#999',
+                  fontFamily: 'monospace',
+                  paddingTop: '0.5rem',
+                  borderRight: '1px solid #e8e8e8',
+                  paddingRight: '0.8rem',
+                  textAlign: 'right'
+                }}>
+                  {ora}
+                </div>
+                <div style={{
+                  flex: 1,
+                  padding: '0.5rem 1rem',
+                  minHeight: '48px',
+                  position: 'relative'
+                }}>
+                  {app && (
+                    <div
+                      onClick={() => handleModifica(app)}
+                      style={{
+                        background: tipoColore[app.tipo] ? `${tipoColore[app.tipo]}10` : '#f5f5f5',
+                        borderLeft: `3px solid ${tipoColore[app.tipo] || '#666'}`,
+                        padding: '0.4rem 0.8rem',
+                        borderRadius: '2px',
+                        cursor: 'pointer',
+                        marginBottom: '0.3rem'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.85rem', fontWeight: '600', color: '#111' }}>
+                          {app.cliente || 'Appuntamento'}
+                        </span>
+                        <span style={{
+                          fontSize: '0.65rem',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.05em',
+                          padding: '0.1rem 0.4rem',
+                          borderRadius: '2px',
+                          background: app.stato === 'completato' ? '#e8f5e9' : app.stato === 'annullato' ? '#ffebee' : '#fff9c4',
+                          color: app.stato === 'completato' ? '#2e7d32' : app.stato === 'annullato' ? '#c62828' : '#f57f17'
+                        }}>
+                          {statoLabel[app.stato]}
+                        </span>
+                      </div>
+                      {app.prodotto && <div style={{ fontSize: '0.75rem', color: '#666', marginTop: '0.2rem' }}>{app.prodotto}</div>}
+                      {app.note && <div style={{ fontSize: '0.75rem', color: '#555', marginTop: '0.2rem', fontStyle: 'italic' }}>{app.note}</div>}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Footer pagina con mini calendario anno */}
+        <div style={{ marginTop: '2rem', paddingTop: '1rem', borderTop: '1px solid #e5e5e5' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.5rem' }}>
+            {mesi.map((mese, idx) => (
+              <div key={mese} style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: '#888', marginBottom: '0.3rem', letterSpacing: '0.05em' }}>{mese}</div>
+                <div style={{ fontSize: '0.7rem', fontFamily: 'monospace', color: idx === dataObj.getMonth() ? '#c62828' : '#555', fontWeight: idx === dataObj.getMonth() ? '600' : '400' }}>
+                  {idx + 1}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </main>
+
+      {/* ===== COLONNA DESTRA: INSERIMENTO APPUNTAMENTI ===== */}
+      <aside style={{ width: '280px', flexShrink: 0, borderLeft: '1px solid #e5e5e5', paddingLeft: '1.5rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <h3 style={{ fontFamily: 'serif', fontSize: '1.1rem', color: '#111', margin: 0 }}>
+            {showForm ? 'Modifica appuntamento' : 'Nuovo appuntamento'}
+          </h3>
+        </div>
+
+        {!showForm ? (
+          <button onClick={handleNuovoAppuntamento} style={buttonStyle}>
+            + Nuovo appuntamento
+          </button>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+            <div>
+              <label style={labelStyle}>Data</label>
+              <input type="date" name="data" value={form.data} onChange={handleChange} style={inputStyle} />
+            </div>
+            <div>
+              <label style={labelStyle}>Ora *</label>
+              <input type="time" name="ora" value={form.ora} onChange={handleChange} style={inputStyle} />
+            </div>
+            <div>
+              <label style={labelStyle}>Tipo</label>
+              <select name="tipo" value={form.tipo} onChange={handleChange} style={inputStyle}>
+                <option value="appuntamento">Appuntamento</option>
+                <option value="consegna">Consegna</option>
+                <option value="sopralluogo">Sopralluogo</option>
+                <option value="chiamata">Chiamata</option>
+                <option value="altro">Altro</option>
+              </select>
+            </div>
+            <div>
+              <label style={labelStyle}>Stato</label>
+              <select name="stato" value={form.stato} onChange={handleChange} style={inputStyle}>
+                <option value="programmato">Programmato</option>
+                <option value="completato">Completato</option>
+                <option value="annullato">Annullato</option>
+              </select>
+            </div>
+            <div>
+              <label style={labelStyle}>Nome cliente</label>
+              <input type="text" name="cliente" value={form.cliente} onChange={handleChange} placeholder="Es. Mario Rossi" style={inputStyle} />
+            </div>
+            <div>
+              <label style={labelStyle}>Telefono</label>
+              <input type="text" name="telefono" value={form.telefono} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
+            </div>
+            <div>
+              <label style={labelStyle}>Prodotto</label>
+              <input type="text" name="prodotto" value={form.prodotto} onChange={handleChange} placeholder="Es. Divano Milano 001" style={inputStyle} />
+            </div>
+            <div>
+              <label style={labelStyle}>Note</label>
+              <textarea name="note" value={form.note} onChange={handleChange} rows="3" placeholder="Dettagli..." style={{ ...inputStyle, resize: 'vertical' }} />
+            </div>
+
+            {messaggio && (
+              <div style={{
+                padding: '0.6rem',
+                background: messaggio.includes('salvato') ? '#e8f5e9' : '#ffebee',
+                color: messaggio.includes('salvato') ? '#2e7d32' : '#c62828',
+                borderRadius: '3px',
+                fontSize: '0.8rem'
+              }}>
+                {messaggio}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
+              <button onClick={handleSalva} style={buttonStyle}>Salva</button>
+              <button onClick={() => { setShowForm(false); setMessaggio(''); }} style={buttonSecondaryStyle}>Annulla</button>
+              {appuntamenti.find(a => a.id === form.id) && (
+                <button
+                  onClick={() => handleElimina(form.id)}
+                  style={{ ...buttonSecondaryStyle, color: '#c62828', borderColor: '#c62828' }}
+                >
+                  Elimina
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Info giorno */}
+        <div style={{ marginTop: '2rem', padding: '1rem', background: '#f8f8f8', border: '1px solid #e5e5e5', borderRadius: '3px' }}>
+          <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#888', margin: '0 0 0.3rem 0' }}>Giorno selezionato</p>
+          <p style={{ fontFamily: 'serif', fontSize: '1rem', color: '#111', margin: '0 0 0.3rem 0' }}>
+            {nomeGiorno} {numeroGiorno} {nomeMese}
+          </p>
+          <p style={{ fontSize: '0.85rem', color: '#666', margin: 0 }}>
+            {appuntamentiDelGiorno.length} {appuntamentiDelGiorno.length === 1 ? 'appuntamento' : 'appuntamenti'}
           </p>
         </div>
-        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Torna alla lista</button>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
-        <div>
-          <label style={labelStyle}>Data *</label>
-          <input type="date" name="data" value={form.data} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Ora *</label>
-          <input type="time" name="ora" value={form.ora} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Tipo</label>
-          <select name="tipo" value={form.tipo} onChange={handleChange} style={inputStyle}>
-            <option value="appuntamento">Appuntamento</option>
-            <option value="consegna">Consegna</option>
-            <option value="sopralluogo">Sopralluogo</option>
-            <option value="chiamata">Chiamata</option>
-            <option value="altro">Altro</option>
-          </select>
-        </div>
-        <div>
-          <label style={labelStyle}>Stato</label>
-          <select name="stato" value={form.stato} onChange={handleChange} style={inputStyle}>
-            <option value="programmato">Programmato</option>
-            <option value="completato">Completato</option>
-            <option value="annullato">Annullato</option>
-          </select>
-        </div>
-        <div>
-          <label style={labelStyle}>Nome cliente</label>
-          <input type="text" name="cliente" value={form.cliente} onChange={handleChange} placeholder="Es. Mario Rossi" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Telefono</label>
-          <input type="text" name="telefono" value={form.telefono} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Prodotto di riferimento</label>
-          <input type="text" name="prodotto" value={form.prodotto} onChange={handleChange} placeholder="Es. Divano Milano 001" style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Note</label>
-          <textarea name="note" value={form.note} onChange={handleChange} rows="4" placeholder="Dettagli dell'appuntamento..." style={{ ...inputStyle, resize: 'vertical' }} />
-        </div>
-      </div>
-
-      {messaggio && (
-        <div style={{
-          padding: '0.8rem',
-          background: messaggio.includes('correttamente') ? '#e8f5e9' : '#ffebee',
-          color: messaggio.includes('correttamente') ? '#2e7d32' : '#c62828',
-          borderRadius: '4px',
-          marginBottom: '1rem',
-          fontSize: '0.9rem'
-        }}>
-          {messaggio}
-        </div>
-      )}
-
-      <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <button onClick={handleSalva} style={buttonStyle} disabled={saving}>
-          {saving ? 'Salvataggio...' : 'Salva appuntamento'}
-        </button>
-        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Annulla</button>
-      </div>
+      </aside>
     </div>
   );
+}
+
+// Funzione per calcolare il numero della settimana
+function getSettimana(data) {
+  const d = new Date(Date.UTC(data.getFullYear(), data.getMonth(), data.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
 }
 
 export default Agenda;
