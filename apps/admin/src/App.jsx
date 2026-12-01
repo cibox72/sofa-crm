@@ -46,19 +46,19 @@ function Login({ onLogin }) {
       <div style={{ background: '#fff', padding: '3rem', width: '100%', maxWidth: '420px', border: '1px solid #e5e5e5', textAlign: 'center' }}>
         <img
           src="/logo.jpg"
-          alt="Logo Azienda"
+          alt="Logo"
           style={{ maxWidth: '180px', maxHeight: '120px', objectFit: 'contain', margin: '0 auto 2rem auto', display: 'block' }}
           onError={(e) => { e.target.style.display = 'none'; }}
         />
-        <h1 style={{ fontFamily: 'serif', fontSize: '2rem', marginBottom: '2rem', letterSpacing: '0.05em' }}>SofaCRM</h1>
+        <h1 style={{ fontFamily: 'serif', fontSize: '2rem', marginBottom: '2rem' }}>SofaCRM</h1>
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '1.5rem', textAlign: 'left' }}>
             <label style={{ display: 'block', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '0.5rem', color: '#555' }}>Utente</label>
-            <input type="text" value={user} onChange={(e) => setUser(e.target.value)} required style={{ width: '100%', padding: '0.75rem', border: '1px solid #e5e5e5', boxSizing: 'border-box', fontFamily: 'inherit', fontSize: '0.95rem' }} />
+            <input type="text" value={user} onChange={(e) => setUser(e.target.value)} required style={{ width: '100%', padding: '0.75rem', border: '1px solid #e5e5e5', boxSizing: 'border-box' }} />
           </div>
           <div style={{ marginBottom: '1.5rem', textAlign: 'left' }}>
             <label style={{ display: 'block', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '0.5rem', color: '#555' }}>Password</label>
-            <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} required style={{ width: '100%', padding: '0.75rem', border: '1px solid #e5e5e5', boxSizing: 'border-box', fontFamily: 'inherit', fontSize: '0.95rem' }} />
+            <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} required style={{ width: '100%', padding: '0.75rem', border: '1px solid #e5e5e5', boxSizing: 'border-box' }} />
           </div>
           {error && <p style={{ color: '#d32f2f', marginBottom: '1rem', fontSize: '0.9rem' }}>{error}</p>}
           <button type="submit" style={{ width: '100%', padding: '0.85rem', background: '#111', color: '#fff', border: '1px solid #111', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.1em', fontSize: '0.85rem' }}>Accedi</button>
@@ -98,7 +98,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
         <div style={{ fontFamily: 'serif', fontSize: '1.3rem', fontWeight: '700' }}>SofaCRM</div>
         <button onClick={onLogout} style={{ padding: '0.5rem 1rem', background: '#111', color: '#fff', border: '1px solid #111', cursor: 'pointer', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Esci</button>
       </header>
-
       <div style={{ display: 'flex', flex: 1 }}>
         <aside style={{ width: '220px', borderRight: '1px solid #e5e5e5', padding: '1.5rem 1rem', background: '#f8f8f8' }}>
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
@@ -107,7 +106,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
                 key={item.id}
                 onClick={() => setCurrentPage(item.id)}
                 style={{
-                  textDecoration: 'none',
                   color: currentPage === item.id ? '#fff' : '#111',
                   backgroundColor: currentPage === item.id ? '#111' : 'transparent',
                   padding: '0.7rem 1rem',
@@ -115,8 +113,7 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
                   border: 'none',
                   cursor: 'pointer',
                   textAlign: 'left',
-                  transition: 'all 0.2s ease',
-                  borderLeft: '3px solid ' + (currentPage === item.id ? '#111' : 'transparent')
+                  transition: 'all 0.2s ease'
                 }}
               >
                 {item.label}
@@ -124,7 +121,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
             ))}
           </nav>
         </aside>
-
         <main style={{ flex: 1, padding: '2rem', overflowX: 'auto' }}>
           {renderPage()}
         </main>
