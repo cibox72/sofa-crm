@@ -182,7 +182,6 @@ function Quotes() {
       });
 
       if (res.ok) {
-        const data = await res.json();
         setMessaggio('Preventivo salvato correttamente');
         
         const updatedQuotes = await fetch(`${API_URL}/api/admin/quotes`, {
@@ -318,9 +317,7 @@ function Quotes() {
       </head>
       <body>
         <div class="header">
-          <div class="logo-area">
-            ${logo ? `<img src="${logo}" alt="Logo">` : ''}
-          </div>
+          <div class="logo-area">${logo ? `<img src="${logo}" alt="Logo">` : ''}</div>
           <div class="azienda">
             <h1>${nomeNegozio}</h1>
             <p>${indirizzo}</p>
@@ -359,8 +356,7 @@ function Quotes() {
         <div class="descrizione">
           <strong>Descrizione</strong>
           <p>${prev.product_description}</p>
-        </div>
-        ` : ''}
+        </div>` : ''}
 
         <div class="dettagli">
           ${prev.measures ? `<div class="dettaglio"><strong>Misure</strong><span>${prev.measures}</span></div>` : ''}
@@ -373,42 +369,29 @@ function Quotes() {
           <div class="consegna-box">
             <strong>Consegnare a</strong>
             <p style="margin: 0; font-size: 11pt;">${prev.delivery_address}</p>
-          </div>
-        ` : ''}
+          </div>` : ''}
 
         ${prev.internal_notes ? `
           <div class="note">
             <strong>Note</strong>
             <p>${prev.internal_notes}</p>
-          </div>
-        ` : ''}
+          </div>` : ''}
 
         ${prev.price ? `
           <div class="prezzo-box">
             <p>Totale preventivo</p>
             <p class="totale">Euro ${prev.price}</p>
             <p style="font-size: 8pt; margin-top: 0.5rem;">IVA esclusa</p>
-          </div>
-        ` : ''}
+          </div>` : ''}
 
         <div class="firma">
-          <div>
-            <p>Il Cliente</p>
-            <div class="linea">Firma per accettazione</div>
-          </div>
-          <div>
-            <p>Il Venditore</p>
-            <div class="linea">${nomeNegozio}</div>
-          </div>
+          <div><p>Il Cliente</p><div class="linea">Firma per accettazione</div></div>
+          <div><p>Il Venditore</p><div class="linea">${nomeNegozio}</div></div>
         </div>
 
-        <div class="footer">
-          ${nomeNegozio} - ${indirizzo} ${pIva ? '- P.IVA ' + pIva : ''}
-        </div>
+        <div class="footer">${nomeNegozio} - ${indirizzo} ${pIva ? '- P.IVA ' + pIva : ''}</div>
 
-        <script>
-          window.onload = function() { window.print(); }
-        </script>
+        <script>window.onload = function() { window.print(); }</script>
       </body>
       </html>
     `;
@@ -449,69 +432,33 @@ function Quotes() {
   });
 
   const inputStyle = {
-    width: '100%',
-    padding: '0.7rem',
-    border: '1px solid #e0e0e0',
-    borderRadius: '4px',
-    fontSize: '0.9rem',
-    fontFamily: 'inherit',
-    boxSizing: 'border-box',
-    background: '#fff'
+    width: '100%', padding: '0.7rem', border: '1px solid #e0e0e0', borderRadius: '4px',
+    fontSize: '0.9rem', fontFamily: 'inherit', boxSizing: 'border-box', background: '#fff'
   };
 
   const labelStyle = {
-    display: 'block',
-    fontSize: '0.75rem',
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
-    color: '#555',
-    marginBottom: '0.4rem',
-    fontWeight: '500'
+    display: 'block', fontSize: '0.75rem', textTransform: 'uppercase',
+    letterSpacing: '0.08em', color: '#555', marginBottom: '0.4rem', fontWeight: '500'
   };
 
   const buttonStyle = {
-    padding: '0.7rem 1.5rem',
-    background: '#111',
-    color: '#fff',
-    border: 'none',
-    borderRadius: '4px',
-    cursor: 'pointer',
-    fontSize: '0.8rem',
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
-    marginRight: '0.5rem'
+    padding: '0.7rem 1.5rem', background: '#111', color: '#fff', border: 'none',
+    borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem',
+    textTransform: 'uppercase', letterSpacing: '0.08em', marginRight: '0.5rem'
   };
 
-  const buttonSecondaryStyle = {
-    ...buttonStyle,
-    background: '#fff',
-    color: '#111',
-    border: '1px solid #111'
-  };
+  const buttonSecondaryStyle = { ...buttonStyle, background: '#fff', color: '#111', border: '1px solid #111' };
 
   const buttonMapsStyle = {
-    padding: '0.7rem 1rem',
-    background: '#fff',
-    color: '#1a73e8',
-    border: '1px solid #1a73e8',
-    borderRadius: '4px',
-    cursor: 'pointer',
-    fontSize: '0.75rem',
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
-    whiteSpace: 'nowrap'
+    padding: '0.7rem 1rem', background: '#fff', color: '#1a73e8',
+    border: '1px solid #1a73e8', borderRadius: '4px', cursor: 'pointer',
+    fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap'
   };
 
   const buttonTabStyle = (attivo) => ({
-    padding: '0.7rem 1.5rem',
-    background: attivo ? '#111' : '#fff',
-    color: attivo ? '#fff' : '#111',
-    border: '1px solid #111',
-    cursor: 'pointer',
-    fontSize: '0.8rem',
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
-    marginRight: '0.5rem'
+    padding: '0.7rem 1.5rem', background: attivo ? '#111' : '#fff',
+    color: attivo ? '#fff' : '#111', border: '1px solid #111', cursor: 'pointer',
+    fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em', marginRight: '0.5rem'
   });
 
   const statoLabel = {
@@ -613,13 +560,10 @@ function Quotes() {
             <input type="text" name="accessories" value={form.accessories} onChange={handleChange} placeholder="Es. Cuscini decorativi" style={inputStyle} />
           </div>
 
-          {/* SEZIONE CONSEGNARE A + MAPS */}
           <div style={{ gridColumn: '1 / -1', padding: '1.2rem', background: '#fff9e6', border: '1px solid #f0c040', borderRadius: '4px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.8rem' }}>
               <label style={{ ...labelStyle, margin: 0, color: '#886000', fontWeight: '600' }}>Consegnare a questo indirizzo</label>
-              <button onClick={handleApriMaps} style={buttonMapsStyle} title="Apri Google Maps">
-                📍 Apri Maps
-              </button>
+              <button onClick={handleApriMaps} style={buttonMapsStyle} title="Apri Google Maps">📍 Apri Maps</button>
             </div>
             <textarea
               name="delivery_address"
@@ -642,12 +586,8 @@ function Quotes() {
             padding: '0.8rem',
             background: messaggio.includes('correttamente') ? '#e8f5e9' : '#ffebee',
             color: messaggio.includes('correttamente') ? '#2e7d32' : '#c62828',
-            borderRadius: '4px',
-            marginBottom: '1rem',
-            fontSize: '0.9rem'
-          }}>
-            {messaggio}
-          </div>
+            borderRadius: '4px', marginBottom: '1rem', fontSize: '0.9rem'
+          }}>{messaggio}</div>
         )}
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
@@ -686,14 +626,10 @@ function Quotes() {
       {messaggio && (
         <div style={{
           padding: '0.8rem',
-          background: messaggio.includes('correttamente') || messaggio.includes('riaperto') || messaggio.includes('eliminato') ? '#e8f5e9' : '#ffebee',
-          color: messaggio.includes('correttamente') || messaggio.includes('riaperto') || messaggio.includes('eliminato') ? '#2e7d32' : '#c62828',
-          borderRadius: '4px',
-          marginBottom: '1rem',
-          fontSize: '0.9rem'
-        }}>
-          {messaggio}
-        </div>
+          background: messaggio.includes('correttamente') || messaggio.includes('riaperto') || messaggio.includes('eliminato') || messaggio.includes('convertito') ? '#e8f5e9' : '#ffebee',
+          color: messaggio.includes('correttamente') || messaggio.includes('riaperto') || messaggio.includes('eliminato') || messaggio.includes('convertito') ? '#2e7d32' : '#c62828',
+          borderRadius: '4px', marginBottom: '1rem', fontSize: '0.9rem'
+        }}>{messaggio}</div>
       )}
 
       {vista === 'attivi' && (
@@ -732,12 +668,9 @@ function Quotes() {
                             padding: '0.3rem 0.5rem',
                             background: statoLabel[p.status]?.bg || '#f5f5f5',
                             color: statoLabel[p.status]?.color || '#666',
-                            border: 'none',
-                            borderRadius: '3px',
-                            fontSize: '0.75rem',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
-                            cursor: 'pointer'
+                            border: 'none', borderRadius: '3px',
+                            fontSize: '0.75rem', textTransform: 'uppercase',
+                            letterSpacing: '0.05em', cursor: 'pointer'
                           }}
                         >
                           <option value="draft">Bozza</option>
@@ -805,13 +738,9 @@ function Quotes() {
                           padding: '0.2rem 0.6rem',
                           background: statoLabel[p.status]?.bg || '#f5f5f5',
                           color: statoLabel[p.status]?.color || '#666',
-                          fontSize: '0.75rem',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
-                          borderRadius: '3px'
-                        }}>
-                          {statoLabel[p.status]?.testo || p.status}
-                        </span>
+                          fontSize: '0.75rem', textTransform: 'uppercase',
+                          letterSpacing: '0.05em', borderRadius: '3px'
+                        }}>{statoLabel[p.status]?.testo || p.status}</span>
                       </td>
                       <td style={{ padding: '0.8rem', textAlign: 'right' }}>
                         <button onClick={() => handleModifica(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Vedi</button>
