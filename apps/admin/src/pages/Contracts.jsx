@@ -6,8 +6,11 @@ function Contracts() {
   const [prodotti, setProdotti] = useState([]);
   const [negozio, setNegozio] = useState({});
   const [modalita, setModalita] = useState('lista');
+  const [vista, setVista] = useState('attivi');
   const [contrattoCorrente, setContrattoCorrente] = useState(null);
   const [messaggio, setMessaggio] = useState('');
+  const [ricercaArchivio, setRicercaArchivio] = useState('');
+  const [filtroAnno, setFiltroAnno] = useState('');
 
   useEffect(() => {
     const c = localStorage.getItem('contratti_archivio');
@@ -136,6 +139,29 @@ function Contracts() {
       setModalita('lista');
       setMessaggio('');
     }, 1500);
+  };
+
+  const handleRiapri = (contr) => {
+    if (window.confirm('Riaprire questo contratto? Verra spostato nella lista attivi.')) {
+      const aggiornati = contratti.map(c =>
+        c.numeroContratto === contr.numeroContratto ? { ...c, stato: 'bozza' } : c
+      );
+      setContratti(aggiornati);
+      localStorage.setItem('contratti_archivio', JSON.stringify(aggiornati));
+      setMessaggio(`Contratto ${contr.numeroContratto} riaperto`);
+      setTimeout(() => {
+        setVista('attivi');
+        setMessaggio('');
+      }, 1500);
+    }
+  };
+
+  const handleCambiaStato = (numero, nuovoStato) => {
+    const aggiornati = contratti.map(c =>
+      c.numeroContratto === numero ? { ...c, stato: nuovoStato } : c
+    );
+    setContratti(aggiornati);
+    localStorage.setItem('contratti_archivio', JSON.stringify(aggiornati));
   };
 
   const handleStampaPDF = (contr) => {
@@ -333,6 +359,23 @@ function Contracts() {
     win.document.close();
   };
 
+  // Separazione contratti attivi e archivio
+  const contrattiAttivi = contratti.filter(c => c.stato === 'bozza');
+  const contrattiArchivio = contratti.filter(c => c.stato !== 'bozza');
+
+  // Filtri archivio
+  const anniDisponibili = [...new Set(contrattiArchivio.map(c => c.dataContratto ? c.dataContratto.split('-')[0] : null))].filter(Boolean).sort((a, b) => b.localeCompare(a));
+
+  const contrattiArchivioFiltrati = contrattiArchivio.filter(c => {
+    const q = ricercaArchivio.toLowerCase();
+    const matchRicerca = !ricercaArchivio ||
+      (c.nomeCliente || '').toLowerCase().includes(q) ||
+      (c.nomeProdotto || '').toLowerCase().includes(q) ||
+      (c.numeroContratto || '').toLowerCase().includes(q);
+    const matchAnno = !filtroAnno || (c.dataContratto && c.dataContratto.startsWith(filtroAnno));
+    return matchRicerca && matchAnno;
+  });
+
   const inputStyle = {
     width: '100%',
     padding: '0.7rem',
@@ -374,169 +417,198 @@ function Contracts() {
     border: '1px solid #111'
   };
 
-  if (modalita === 'lista') {
+  const buttonTabStyle = (attivo) => ({
+    padding: '0.7rem 1.5rem',
+    background: attivo ? '#111' : '#fff',
+    color: attivo ? '#fff' : '#111',
+    border: '1px solid #111',
+    cursor: 'pointer',
+    fontSize: '0.8rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    marginRight: '0.5rem'
+  });
+
+  const statoLabel = {
+    bozza: { bg: '#f5f5f5', color: '#666' },
+    firmato: { bg: '#e8f5e9', color: '#2e7d32' },
+    completato: { bg: '#e3f2fd', color: '#1565c0' },
+    annullato: { bg: '#ffebee', color: '#c62828' }
+  };
+
+  // VISTA FORM
+  if (modalita === 'form') {
     return (
-      <div>
+      <div style={{ maxWidth: '900px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
           <div>
-            <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Contratti</h2>
+            <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>
+              {contrattoCorrente ? 'Modifica contratto' : 'Nuovo contratto'}
+            </h2>
             <p style={{ color: '#666', fontSize: '0.9rem' }}>
-              {contratti.length} {contratti.length === 1 ? 'contratto registrato' : 'contratti registrati'}
+              N. <strong style={{ fontFamily: 'monospace' }}>{form.numeroContratto}</strong>
             </p>
           </div>
-          <button onClick={handleNuovo} style={buttonStyle}>Nuovo contratto</button>
+          <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Torna alla lista</button>
         </div>
 
-        {contratti.length === 0 ? (
-          <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
-            Nessun contratto. I preventivi accettati appariranno qui dopo la conversione.
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
+          <div>
+            <label style={labelStyle}>Data contratto</label>
+            <input type="date" name="dataContratto" value={form.dataContratto} onChange={handleChange} style={inputStyle} />
           </div>
-        ) : (
-          <div style={{ border: '1px solid #e5e5e5' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Numero</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Data</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Cliente</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prodotto</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prezzo</th>
-                  <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
-                </tr>
-              </thead>
-              <tbody>
-                {contratti.map(c => (
-                  <tr key={c.numeroContratto} style={{ borderBottom: '1px solid #eee' }}>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{c.numeroContratto}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(c.dataContratto).toLocaleDateString('it-IT')}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{c.nomeCliente}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.nomeProdotto}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.prezzo ? `Euro ${c.prezzo}` : '-'}</td>
-                    <td style={{ padding: '0.8rem', textAlign: 'right' }}>
-                      <button onClick={() => handleModifica(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
-                      <button onClick={() => handleStampaPDF(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
-                      <button onClick={() => handleElimina(c.numeroContratto)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div>
+            <label style={labelStyle}>Stato</label>
+            <select name="stato" value={form.stato} onChange={handleChange} style={inputStyle}>
+              <option value="bozza">Bozza</option>
+              <option value="firmato">Firmato</option>
+              <option value="completato">Completato</option>
+              <option value="annullato">Annullato</option>
+            </select>
+          </div>
+          <div>
+            <label style={labelStyle}>Data consegna prevista</label>
+            <input type="date" name="dataConsegna" value={form.dataConsegna} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Cliente dall'archivio</label>
+            <select name="clienteId" value={form.clienteId} onChange={handleSelezionaCliente} style={inputStyle}>
+              <option value="">-- Seleziona un cliente --</option>
+              {clienti.map(c => (
+                <option key={c.id} value={c.id}>{c.id} - {c.nome} {c.cognome}</option>
+              ))}
+            </select>
+            <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
+              Selezionando un cliente, i campi sottostanti verranno pre-compilati. Potrai modificarli liberamente.
+            </p>
+          </div>
+          <div>
+            <label style={labelStyle}>Nome cliente *</label>
+            <input type="text" name="nomeCliente" value={form.nomeCliente} onChange={handleChange} placeholder="Es. Mario Rossi" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Telefono cliente</label>
+            <input type="text" name="telefonoCliente" value={form.telefonoCliente} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Email cliente</label>
+            <input type="email" name="emailCliente" value={form.emailCliente} onChange={handleChange} placeholder="Es. mario@email.it" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Indirizzo cliente</label>
+            <input type="text" name="indirizzoCliente" value={form.indirizzoCliente} onChange={handleChange} placeholder="Es. Via Roma 123" style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Prodotto dall'archivio</label>
+            <select name="prodottoId" value={form.prodottoId} onChange={handleSelezionaProdotto} style={inputStyle}>
+              <option value="">-- Seleziona un prodotto --</option>
+              {prodotti.map(p => (
+                <option key={p.id} value={p.id}>{p.id} - {p.nome}</option>
+              ))}
+            </select>
+            <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
+              Selezionando un prodotto, i campi sottostanti verranno pre-compilati. Potrai modificarli liberamente.
+            </p>
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Nome prodotto *</label>
+            <input type="text" name="nomeProdotto" value={form.nomeProdotto} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Descrizione tecnica</label>
+            <textarea name="descrizione" value={form.descrizione} onChange={handleChange} rows="3" style={{ ...inputStyle, resize: 'vertical' }} />
+          </div>
+          <div>
+            <label style={labelStyle}>Misure</label>
+            <input type="text" name="misure" value={form.misure} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Prezzo finale (Euro)</label>
+            <input type="text" name="prezzo" value={form.prezzo} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Tessuto scelto</label>
+            <input type="text" name="tessuto" value={form.tessuto} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Colore scelto</label>
+            <input type="text" name="colore" value={form.colore} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Accessori</label>
+            <input type="text" name="accessori" value={form.accessori} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Condizioni di pagamento</label>
+            <input type="text" name="condizioniPagamento" value={form.condizioniPagamento} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Garanzia</label>
+            <input type="text" name="garanzia" value={form.garanzia} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Note aggiuntive</label>
+            <textarea name="note" value={form.note} onChange={handleChange} rows="2" style={{ ...inputStyle, resize: 'vertical' }} />
+          </div>
+        </div>
+
+        {messaggio && (
+          <div style={{
+            padding: '0.8rem',
+            background: messaggio.includes('correttamente') ? '#e8f5e9' : '#ffebee',
+            color: messaggio.includes('correttamente') ? '#2e7d32' : '#c62828',
+            borderRadius: '4px',
+            marginBottom: '1rem',
+            fontSize: '0.9rem'
+          }}>
+            {messaggio}
           </div>
         )}
+
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button onClick={handleSalva} style={buttonStyle}>Salva contratto</button>
+          <button onClick={() => handleStampaPDF(form)} style={buttonSecondaryStyle}>Anteprima PDF</button>
+          <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Annulla</button>
+        </div>
       </div>
     );
   }
 
+  // VISTA LISTA CON TAB ATTIVI/ARCHIVIO
   return (
-    <div style={{ maxWidth: '900px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+    <div>
+      {/* HEADER */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>
-            {contrattoCorrente ? 'Modifica contratto' : 'Nuovo contratto'}
-          </h2>
+          <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.3rem' }}>Contratti</h2>
           <p style={{ color: '#666', fontSize: '0.9rem' }}>
-            N. <strong style={{ fontFamily: 'monospace' }}>{form.numeroContratto}</strong>
+            {contrattiAttivi.length} attivi / {contrattiArchivio.length} in archivio
           </p>
         </div>
-        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Torna alla lista</button>
+        <button onClick={handleNuovo} style={buttonStyle}>Nuovo contratto</button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
-        <div>
-          <label style={labelStyle}>Data contratto</label>
-          <input type="date" name="dataContratto" value={form.dataContratto} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Data consegna prevista</label>
-          <input type="date" name="dataConsegna" value={form.dataConsegna} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Cliente dall'archivio</label>
-          <select name="clienteId" value={form.clienteId} onChange={handleSelezionaCliente} style={inputStyle}>
-            <option value="">-- Seleziona un cliente --</option>
-            {clienti.map(c => (
-              <option key={c.id} value={c.id}>{c.id} - {c.nome} {c.cognome}</option>
-            ))}
-          </select>
-          <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
-            Selezionando un cliente, i campi sottostanti verranno pre-compilati. Potrai modificarli liberamente.
-          </p>
-        </div>
-        <div>
-          <label style={labelStyle}>Nome cliente *</label>
-          <input type="text" name="nomeCliente" value={form.nomeCliente} onChange={handleChange} placeholder="Es. Mario Rossi" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Telefono cliente</label>
-          <input type="text" name="telefonoCliente" value={form.telefonoCliente} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Email cliente</label>
-          <input type="email" name="emailCliente" value={form.emailCliente} onChange={handleChange} placeholder="Es. mario@email.it" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Indirizzo cliente</label>
-          <input type="text" name="indirizzoCliente" value={form.indirizzoCliente} onChange={handleChange} placeholder="Es. Via Roma 123" style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Prodotto dall'archivio</label>
-          <select name="prodottoId" value={form.prodottoId} onChange={handleSelezionaProdotto} style={inputStyle}>
-            <option value="">-- Seleziona un prodotto --</option>
-            {prodotti.map(p => (
-              <option key={p.id} value={p.id}>{p.id} - {p.nome}</option>
-            ))}
-          </select>
-          <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
-            Selezionando un prodotto, i campi sottostanti verranno pre-compilati. Potrai modificarli liberamente.
-          </p>
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Nome prodotto *</label>
-          <input type="text" name="nomeProdotto" value={form.nomeProdotto} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Descrizione tecnica</label>
-          <textarea name="descrizione" value={form.descrizione} onChange={handleChange} rows="3" style={{ ...inputStyle, resize: 'vertical' }} />
-        </div>
-        <div>
-          <label style={labelStyle}>Misure</label>
-          <input type="text" name="misure" value={form.misure} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Prezzo finale (Euro)</label>
-          <input type="text" name="prezzo" value={form.prezzo} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Tessuto scelto</label>
-          <input type="text" name="tessuto" value={form.tessuto} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Colore scelto</label>
-          <input type="text" name="colore" value={form.colore} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Accessori</label>
-          <input type="text" name="accessori" value={form.accessori} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Condizioni di pagamento</label>
-          <input type="text" name="condizioniPagamento" value={form.condizioniPagamento} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Garanzia</label>
-          <input type="text" name="garanzia" value={form.garanzia} onChange={handleChange} style={inputStyle} />
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Note aggiuntive</label>
-          <textarea name="note" value={form.note} onChange={handleChange} rows="2" style={{ ...inputStyle, resize: 'vertical' }} />
-        </div>
+      {/* TAB NAVIGAZIONE */}
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '2rem', borderBottom: '1px solid #e5e5e5', paddingBottom: '0' }}>
+        <button
+          onClick={() => setVista('attivi')}
+          style={buttonTabStyle(vista === 'attivi')}
+        >
+          Contratti attivi ({contrattiAttivi.length})
+        </button>
+        <button
+          onClick={() => setVista('archivio')}
+          style={buttonTabStyle(vista === 'archivio')}
+        >
+          Archivio ({contrattiArchivio.length})
+        </button>
       </div>
 
       {messaggio && (
         <div style={{
           padding: '0.8rem',
-          background: messaggio.includes('correttamente') ? '#e8f5e9' : '#ffebee',
-          color: messaggio.includes('correttamente') ? '#2e7d32' : '#c62828',
+          background: messaggio.includes('correttamente') || messaggio.includes('riaperto') ? '#e8f5e9' : '#ffebee',
+          color: messaggio.includes('correttamente') || messaggio.includes('riaperto') ? '#2e7d32' : '#c62828',
           borderRadius: '4px',
           marginBottom: '1rem',
           fontSize: '0.9rem'
@@ -545,11 +617,158 @@ function Contracts() {
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-        <button onClick={handleSalva} style={buttonStyle}>Salva contratto</button>
-        <button onClick={() => handleStampaPDF(form)} style={buttonSecondaryStyle}>Anteprima PDF</button>
-        <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Annulla</button>
-      </div>
+      {/* VISTA ATTIVI */}
+      {vista === 'attivi' && (
+        <div>
+          {contrattiAttivi.length === 0 ? (
+            <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
+              Nessun contratto attivo. I preventivi accettati appariranno qui dopo la conversione.
+            </div>
+          ) : (
+            <div style={{ border: '1px solid #e5e5e5' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Numero</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Data</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Cliente</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prodotto</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prezzo</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Stato</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {contrattiAttivi.map(c => (
+                    <tr key={c.numeroContratto} style={{ borderBottom: '1px solid #eee' }}>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{c.numeroContratto}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(c.dataContratto).toLocaleDateString('it-IT')}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{c.nomeCliente}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.nomeProdotto}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.prezzo ? `Euro ${c.prezzo}` : '-'}</td>
+                      <td style={{ padding: '0.8rem' }}>
+                        <select
+                          value={c.stato}
+                          onChange={(e) => handleCambiaStato(c.numeroContratto, e.target.value)}
+                          style={{
+                            padding: '0.3rem 0.5rem',
+                            background: statoLabel[c.stato]?.bg || '#f5f5f5',
+                            color: statoLabel[c.stato]?.color || '#666',
+                            border: 'none',
+                            borderRadius: '3px',
+                            fontSize: '0.75rem',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.05em',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <option value="bozza">Bozza</option>
+                          <option value="firmato">Firmato</option>
+                          <option value="completato">Completato</option>
+                          <option value="annullato">Annullato</option>
+                        </select>
+                      </td>
+                      <td style={{ padding: '0.8rem', textAlign: 'right' }}>
+                        <button onClick={() => handleModifica(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
+                        <button onClick={() => handleStampaPDF(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
+                        <button onClick={() => handleElimina(c.numeroContratto)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* VISTA ARCHIVIO */}
+      {vista === 'archivio' && (
+        <div>
+          {/* FILTRI ARCHIVIO */}
+          <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              value={ricercaArchivio}
+              onChange={(e) => setRicercaArchivio(e.target.value)}
+              placeholder="Cerca per cliente, prodotto o numero..."
+              style={{ ...inputStyle, maxWidth: '350px' }}
+            />
+            <select
+              value={filtroAnno}
+              onChange={(e) => setFiltroAnno(e.target.value)}
+              style={{ ...inputStyle, maxWidth: '150px' }}
+            >
+              <option value="">Tutti gli anni</option>
+              {anniDisponibili.map(anno => (
+                <option key={anno} value={anno}>{anno}</option>
+              ))}
+            </select>
+            {(ricercaArchivio || filtroAnno) && (
+              <button
+                onClick={() => { setRicercaArchivio(''); setFiltroAnno(''); }}
+                style={{ ...buttonSecondaryStyle, padding: '0.5rem 1rem', fontSize: '0.75rem' }}
+              >
+                Resetta filtri
+              </button>
+            )}
+          </div>
+
+          {contrattiArchivioFiltrati.length === 0 ? (
+            <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed #ccc', color: '#888' }}>
+              {contrattiArchivio.length === 0
+                ? 'Nessun contratto in archivio. I contratti firmati, completati o annullati appariranno qui.'
+                : 'Nessun risultato per i filtri selezionati.'}
+            </div>
+          ) : (
+            <div style={{ border: '1px solid #e5e5e5' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: '#f8f8f8', borderBottom: '1px solid #e5e5e5' }}>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Numero</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Data</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Cliente</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prodotto</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Prezzo</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'left', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Stato</th>
+                    <th style={{ padding: '0.8rem', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#555' }}>Azioni</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {contrattiArchivioFiltrati.map(c => (
+                    <tr key={c.numeroContratto} style={{ borderBottom: '1px solid #eee' }}>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{c.numeroContratto}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(c.dataContratto).toLocaleDateString('it-IT')}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{c.nomeCliente}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.nomeProdotto}</td>
+                      <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{c.prezzo ? `Euro ${c.prezzo}` : '-'}</td>
+                      <td style={{ padding: '0.8rem' }}>
+                        <span style={{
+                          padding: '0.2rem 0.6rem',
+                          background: statoLabel[c.stato]?.bg || '#f5f5f5',
+                          color: statoLabel[c.stato]?.color || '#666',
+                          fontSize: '0.75rem',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.05em',
+                          borderRadius: '3px'
+                        }}>
+                          {c.stato}
+                        </span>
+                      </td>
+                      <td style={{ padding: '0.8rem', textAlign: 'right' }}>
+                        <button onClick={() => handleModifica(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Vedi</button>
+                        <button onClick={() => handleStampaPDF(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
+                        <button onClick={() => handleRiapri(c)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Riapri</button>
+                        <button onClick={() => handleElimina(c.numeroContratto)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
