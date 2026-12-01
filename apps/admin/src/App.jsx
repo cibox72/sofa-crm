@@ -87,23 +87,31 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
   const [cronologia, setCronologia] = useState(['dashboard']);
   const [indiceCronologia, setIndiceCronologia] = useState(0);
 
+  // MENU LATERALE - ORDINE RICHIESTO
   const menuItems = [
-    { id: 'dashboard', label: 'Dashboard' },
+    { id: 'settings', label: 'Impostazioni' },
+    { id: 'agenda', label: 'Agenda' },
     { id: 'clients', label: 'Clienti' },
-    { id: 'products', label: 'Prodotti' },
     { id: 'quotes', label: 'Preventivi' },
     { id: 'contracts', label: 'Contratti' },
-    { id: 'agenda', label: 'Agenda' },
-    { id: 'settings', label: 'Impostazioni' },
-    { id: 'vetrina', label: 'Vetrina' }
+    { id: 'products', label: 'Prodotti' },
+    { id: 'vetrina', label: 'Vetrina' },
+    { id: 'backup', label: 'Backup e ripristino' }
   ];
 
   const handleVetrinaClick = () => {
     window.open('/vetrina', '_blank');
   };
 
-  // Navigazione interna con cronologia
   const vaiAllaPagina = (paginaId) => {
+    if (paginaId === 'vetrina') {
+      handleVetrinaClick();
+      return;
+    }
+    if (paginaId === 'backup') {
+      handleBackup();
+      return;
+    }
     if (paginaId === currentPage) return;
     const nuovaCronologia = cronologia.slice(0, indiceCronologia + 1);
     nuovaCronologia.push(paginaId);
@@ -132,7 +140,6 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
     vaiAllaPagina('dashboard');
   };
 
-  // FUNZIONI BACKUP E RIPRISTINO
   const handleBackup = () => {
     const dati = {
       prodotti: localStorage.getItem('prodotti_catalogo') || '[]',
@@ -194,13 +201,14 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
   const renderPage = () => {
     switch (currentPage) {
       case 'dashboard': return <Dashboard vaiAllaPagina={vaiAllaPagina} />;
+      case 'settings': return <Settings />;
+      case 'agenda': return <Agenda />;
       case 'clients': return <Clients />;
-      case 'products': return <Products />;
       case 'quotes': return <Quotes />;
       case 'contracts': return <Contracts />;
-      case 'agenda': return <Agenda />;
-      case 'settings': return <Settings />;
+      case 'products': return <Products />;
       case 'vetrina': return <div style={{padding: '2rem'}}><h2>Vetrina</h2><p>La vetrina pubblica e accessibile all'URL: <a href="/vetrina" target="_blank" style={{color: '#111'}}>/vetrina</a></p></div>;
+      case 'backup': return <BackupRestorePanel onBackup={handleBackup} onRestore={handleRestore} />;
       default: return <Dashboard vaiAllaPagina={vaiAllaPagina} />;
     }
   };
@@ -295,13 +303,13 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
       )}
 
       <div style={{ display: 'flex', flex: 1 }}>
-        {/* MENU LATERALE */}
+        {/* MENU LATERALE - ORDINE RICHIESTO */}
         <aside style={{ width: '220px', borderRight: '1px solid #e5e5e5', padding: '1.5rem 1rem', background: '#f8f8f8' }}>
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             {menuItems.map(item => (
               <button
                 key={item.id}
-                onClick={() => item.id === 'vetrina' ? handleVetrinaClick() : vaiAllaPagina(item.id)}
+                onClick={() => vaiAllaPagina(item.id)}
                 style={{
                   color: currentPage === item.id ? '#fff' : '#111',
                   backgroundColor: currentPage === item.id ? '#111' : 'transparent',
@@ -383,13 +391,16 @@ function Layout({ currentPage, setCurrentPage, onLogout }) {
 }
 
 function Dashboard({ vaiAllaPagina }) {
+  // ORDINE DASHBOARD: da sinistra a destra come richiesto
   const cards = [
+    { id: 'settings', title: 'Impostazioni', desc: 'Dati aziendali' },
+    { id: 'agenda', title: 'Agenda', desc: 'Appuntamenti' },
     { id: 'clients', title: 'Clienti', desc: 'Gestione anagrafica' },
-    { id: 'products', title: 'Prodotti', desc: 'Catalogo divani' },
     { id: 'quotes', title: 'Preventivi', desc: 'Offerte e contratti' },
     { id: 'contracts', title: 'Contratti', desc: 'Contratti di vendita' },
-    { id: 'agenda', title: 'Agenda', desc: 'Appuntamenti' },
-    { id: 'settings', title: 'Impostazioni', desc: 'Dati aziendali' }
+    { id: 'products', title: 'Prodotti', desc: 'Catalogo divani' },
+    { id: 'vetrina', title: 'Vetrina', desc: 'Catalogo pubblico' },
+    { id: 'backup', title: 'Backup e ripristino', desc: 'Salvataggio dati' }
   ];
 
   return (
@@ -414,20 +425,29 @@ function Dashboard({ vaiAllaPagina }) {
   );
 }
 
+function Settings() {
+  const SettingsPage = React.lazy(() => import('./pages/Settings.jsx'));
+  return (
+    <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
+      <SettingsPage />
+    </React.Suspense>
+  );
+}
+
+function Agenda() {
+  const AgendaPage = React.lazy(() => import('./pages/Agenda.jsx'));
+  return (
+    <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
+      <AgendaPage />
+    </React.Suspense>
+  );
+}
+
 function Clients() {
   const ClientsPage = React.lazy(() => import('./pages/Clients.jsx'));
   return (
     <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
       <ClientsPage />
-    </React.Suspense>
-  );
-}
-
-function Products() {
-  const ProductsPage = React.lazy(() => import('./pages/Products.jsx'));
-  return (
-    <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
-      <ProductsPage />
     </React.Suspense>
   );
 }
@@ -450,21 +470,39 @@ function Contracts() {
   );
 }
 
-function Agenda() {
-  const AgendaPage = React.lazy(() => import('./pages/Agenda.jsx'));
+function Products() {
+  const ProductsPage = React.lazy(() => import('./pages/Products.jsx'));
   return (
     <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
-      <AgendaPage />
+      <ProductsPage />
     </React.Suspense>
   );
 }
 
-function Settings() {
-  const SettingsPage = React.lazy(() => import('./pages/Settings.jsx'));
+function BackupRestorePanel({ onBackup, onRestore }) {
   return (
-    <React.Suspense fallback={<div style={{padding: '2rem'}}>Caricamento...</div>}>
-      <SettingsPage />
-    </React.Suspense>
+    <div>
+      <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', marginBottom: '0.5rem' }}>Backup e ripristino</h2>
+      <p style={{ color: '#666', fontSize: '0.9rem', marginBottom: '2rem' }}>
+        Salva i tuoi dati in un file JSON o ripristinali da un backup precedente.
+      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', maxWidth: '700px' }}>
+        <div style={{ padding: '2rem', border: '1px solid #e5e5e5', textAlign: 'center', cursor: 'pointer', transition: 'all 0.3s ease' }}
+          onClick={onBackup}
+          onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#111'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#e5e5e5'; }}>
+          <h3 style={{ fontFamily: 'serif', marginBottom: '0.5rem' }}>Backup</h3>
+          <p style={{ color: '#555', fontSize: '0.85rem' }}>Scarica un file con tutti i dati</p>
+        </div>
+        <div style={{ padding: '2rem', border: '1px solid #e5e5e5', textAlign: 'center', cursor: 'pointer', transition: 'all 0.3s ease' }}
+          onClick={onRestore}
+          onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#111'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#e5e5e5'; }}>
+          <h3 style={{ fontFamily: 'serif', marginBottom: '0.5rem' }}>Ripristino</h3>
+          <p style={{ color: '#555', fontSize: '0.85rem' }}>Carica dati da un file di backup</p>
+        </div>
+      </div>
+    </div>
   );
 }
 
