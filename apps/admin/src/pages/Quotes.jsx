@@ -5,6 +5,7 @@ const API_URL = 'https://sofa-crm-api.luigimairafotografo.workers.dev';
 function Quotes() {
   const [preventivi, setPreventivi] = useState([]);
   const [prodotti, setProdotti] = useState([]);
+  const [clienti, setClienti] = useState([]);
   const [negozio, setNegozio] = useState({});
   const [modalita, setModalita] = useState('lista');
   const [preventivoCorrente, setPreventivoCorrente] = useState(null);
@@ -17,11 +18,13 @@ function Quotes() {
     Promise.all([
       fetch(`${API_URL}/api/preventivi`).then(r => r.json()),
       fetch(`${API_URL}/api/prodotti`).then(r => r.json()),
+      fetch(`${API_URL}/api/clienti`).then(r => r.json()),
       fetch(`${API_URL}/api/negozio`).then(r => r.json())
     ])
-      .then(([prev, prod, neg]) => {
+      .then(([prev, prod, cli, neg]) => {
         setPreventivi(prev || []);
         setProdotti(prod || []);
+        setClienti(cli || []);
         setNegozio(neg || {});
         setLoading(false);
       })
@@ -34,8 +37,17 @@ function Quotes() {
   const formVuoto = {
     numero: '',
     data: new Date().toISOString().split('T')[0],
+    clienteId: '',
     nomeCliente: '',
+    cognomeCliente: '',
+    tipoCliente: 'privato',
+    aziendaCliente: '',
     telefonoCliente: '',
+    emailCliente: '',
+    indirizzoCliente: '',
+    cittaCliente: '',
+    capCliente: '',
+    provinciaCliente: '',
     prodottoId: '',
     nomeProdotto: '',
     descrizione: '',
@@ -53,6 +65,48 @@ function Quotes() {
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
     setMessaggio('');
+  };
+
+  const handleSelezionaCliente = (e) => {
+    const id = e.target.value;
+    const cliente = clienti.find(c => c.id === id);
+    if (cliente) {
+      const nomeCompleto = cliente.tipo === 'azienda'
+        ? (cliente.azienda || cliente.nome)
+        : `${cliente.nome} ${cliente.cognome || ''}`.trim();
+      setForm({
+        ...form,
+        clienteId: id,
+        nomeCliente: cliente.nome || '',
+        cognomeCliente: cliente.cognome || '',
+        tipoCliente: cliente.tipo || 'privato',
+        aziendaCliente: cliente.azienda || '',
+        telefonoCliente: cliente.telefono || '',
+        emailCliente: cliente.email || '',
+        indirizzoCliente: cliente.indirizzo || '',
+        cittaCliente: cliente.citta || '',
+        capCliente: cliente.cap || '',
+        provinciaCliente: cliente.provincia || '',
+        nomeProdotto: form.nomeProdotto
+      });
+      setNumeroWhatsApp(cliente.telefono || '');
+    } else {
+      setForm({
+        ...form,
+        clienteId: '',
+        nomeCliente: '',
+        cognomeCliente: '',
+        tipoCliente: 'privato',
+        aziendaCliente: '',
+        telefonoCliente: '',
+        emailCliente: '',
+        indirizzoCliente: '',
+        cittaCliente: '',
+        capCliente: '',
+        provinciaCliente: ''
+      });
+      setNumeroWhatsApp('');
+    }
   };
 
   const handleSelezionaProdotto = (e) => {
@@ -89,10 +143,34 @@ function Quotes() {
   };
 
   const handleModifica = (prev) => {
-    setForm(prev);
+    setForm({
+      numero: prev.numero,
+      data: prev.data,
+      clienteId: prev.cliente_id || '',
+      nomeCliente: prev.nome_cliente || '',
+      cognomeCliente: prev.cognome_cliente || '',
+      tipoCliente: prev.tipo_cliente || 'privato',
+      aziendaCliente: prev.azienda_cliente || '',
+      telefonoCliente: prev.telefono_cliente || '',
+      emailCliente: prev.email_cliente || '',
+      indirizzoCliente: prev.indirizzo_cliente || '',
+      cittaCliente: prev.citta_cliente || '',
+      capCliente: prev.cap_cliente || '',
+      provinciaCliente: prev.provincia_cliente || '',
+      prodottoId: prev.prodotto_id || '',
+      nomeProdotto: prev.nome_prodotto || '',
+      descrizione: prev.descrizione || '',
+      misure: prev.misure || '',
+      tessuto: prev.tessuto || '',
+      colore: prev.colore || '',
+      accessori: prev.accessori || '',
+      prezzo: prev.prezzo || '',
+      note: prev.note || '',
+      stato: prev.stato || 'bozza'
+    });
     setPreventivoCorrente(prev.numero);
     setModalita('form');
-    setNumeroWhatsApp('');
+    setNumeroWhatsApp(prev.telefono_cliente || '');
   };
 
   const handleElimina = (numero) => {
@@ -113,8 +191,8 @@ function Quotes() {
   };
 
   const handleSalva = () => {
-    if (!form.nomeCliente.trim()) {
-      setMessaggio('Inserire il nome del cliente');
+    if (!form.nomeCliente.trim() && !form.aziendaCliente.trim()) {
+      setMessaggio('Selezionare un cliente o inserire il nome');
       return;
     }
     if (!form.nomeProdotto.trim()) {
@@ -128,10 +206,40 @@ function Quotes() {
       ? `${API_URL}/api/preventivi/${encodeURIComponent(form.numero)}`
       : `${API_URL}/api/preventivi`;
 
+    const nomeCompleto = form.tipoCliente === 'azienda'
+      ? (form.aziendaCliente || form.nomeCliente)
+      : `${form.nomeCliente} ${form.cognomeCliente || ''}`.trim();
+
+    const body = {
+      numero: form.numero,
+      data: form.data,
+      clienteId: form.clienteId || null,
+      nomeCliente: nomeCompleto,
+      cognomeCliente: form.cognomeCliente || null,
+      tipoCliente: form.tipoCliente,
+      aziendaCliente: form.aziendaCliente || null,
+      telefonoCliente: form.telefonoCliente || null,
+      emailCliente: form.emailCliente || null,
+      indirizzoCliente: form.indirizzoCliente || null,
+      cittaCliente: form.cittaCliente || null,
+      capCliente: form.capCliente || null,
+      provinciaCliente: form.provinciaCliente || null,
+      prodottoId: form.prodottoId || null,
+      nomeProdotto: form.nomeProdotto,
+      descrizione: form.descrizione,
+      misure: form.misure,
+      tessuto: form.tessuto,
+      colore: form.colore,
+      accessori: form.accessori,
+      prezzo: form.prezzo,
+      note: form.note,
+      stato: form.stato
+    };
+
     fetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form)
+      body: JSON.stringify(body)
     })
       .then(res => res.json())
       .then(data => {
@@ -159,17 +267,17 @@ function Quotes() {
   };
 
   const handleConvertiContratto = (prev) => {
-    if (window.confirm('Convertere questo preventivo in contratto?')) {
+    if (window.confirm('Convertire questo preventivo in contratto?')) {
       setSaving(true);
       const anno = new Date().getFullYear();
       const numeroContratto = `CON-${anno}-${Date.now().toString().slice(-6)}`;
       const contratto = {
         numeroContratto,
         dataContratto: new Date().toISOString().split('T')[0],
-        nomeCliente: prev.nomeCliente,
-        telefonoCliente: prev.telefonoCliente,
-        nomeProdotto: prev.nomeProdotto,
-        prodottoId: prev.prodottoId,
+        nomeCliente: prev.nome_cliente,
+        telefonoCliente: prev.telefono_cliente,
+        nomeProdotto: prev.nome_prodotto,
+        prodottoId: prev.prodotto_id,
         descrizione: prev.descrizione,
         misure: prev.misure,
         tessuto: prev.tessuto,
@@ -215,13 +323,23 @@ function Quotes() {
 
   const handleStampaPDF = (prev) => {
     const nomeNegozio = negozio.nome_azienda || 'Piero Di Simone Salotti';
-    const indirizzo = negozio.indirizzo
+    const indirizzoNegozio = negozio.indirizzo
       ? `${negozio.indirizzo}, ${negozio.cap || ''} ${negozio.citta || ''} ${negozio.provincia || ''}`.replace(/\s+/g, ' ').trim()
       : 'Via Cimabue 13, Canicatti (AG)';
     const pIva = negozio.p_iva || '';
-    const telefono = negozio.telefono || '';
-    const email = negozio.email || '';
+    const cf = negozio.codice_fiscale || '';
+    const telefonoNegozio = negozio.telefono || '';
+    const emailNegozio = negozio.email || '';
     const logo = negozio.logo || '';
+
+    const nomeCliente = prev.nome_cliente || prev.nomeCliente || '';
+    const indirizzoCliente = prev.indirizzo_cliente || prev.indirizzoCliente || '';
+    const cittaCliente = prev.citta_cliente || prev.cittaCliente || '';
+    const capCliente = prev.cap_cliente || prev.capCliente || '';
+    const provinciaCliente = prev.provincia_cliente || prev.provinciaCliente || '';
+    const indirizzoCompletoCliente = [indirizzoCliente, capCliente, cittaCliente, provinciaCliente].filter(Boolean).join(', ');
+    const telefonoCliente = prev.telefono_cliente || prev.telefonoCliente || '';
+    const emailCliente = prev.email_cliente || prev.emailCliente || '';
 
     const html = `
       <!DOCTYPE html>
@@ -273,10 +391,10 @@ function Quotes() {
           </div>
           <div class="azienda">
             <h1>${nomeNegozio}</h1>
-            <p>${indirizzo}</p>
-            ${pIva ? `<p>P.IVA: ${pIva}</p>` : ''}
-            ${telefono ? `<p>Tel: ${telefono}</p>` : ''}
-            ${email ? `<p>${email}</p>` : ''}
+            <p>${indirizzoNegozio}</p>
+            ${pIva ? `<p>P.IVA: ${pIva}${cf ? ' - C.F.: ' + cf : ''}</p>` : ''}
+            ${telefonoNegozio ? `<p>Tel: ${telefonoNegozio}</p>` : ''}
+            ${emailNegozio ? `<p>${emailNegozio}</p>` : ''}
           </div>
         </div>
 
@@ -288,20 +406,22 @@ function Quotes() {
         <div class="info-box">
           <div>
             <h4>Spett.le Cliente</h4>
-            <p><strong>${prev.nomeCliente}</strong></p>
-            ${prev.telefonoCliente ? `<p>Tel: ${prev.telefonoCliente}</p>` : ''}
+            <p><strong>${nomeCliente}</strong></p>
+            ${indirizzoCompletoCliente ? `<p>${indirizzoCompletoCliente}</p>` : ''}
+            ${telefonoCliente ? `<p>Tel: ${telefonoCliente}</p>` : ''}
+            ${emailCliente ? `<p>${emailCliente}</p>` : ''}
           </div>
           <div style="text-align: right;">
             <h4>Validita offerta</h4>
             <p>30 giorni dalla data di emissione</p>
             <h4 style="margin-top: 1rem;">Stato</h4>
-            <p>${prev.stato.charAt(0).toUpperCase() + prev.stato.slice(1)}</p>
+            <p>${(prev.stato || 'bozza').charAt(0).toUpperCase() + (prev.stato || 'bozza').slice(1)}</p>
           </div>
         </div>
 
         <div class="prodotto">
-          <h3>${prev.nomeProdotto}</h3>
-          ${prev.prodottoId ? `<p style="font-size: 9pt; color: #888; margin-top: -0.8rem;">Cod. ${prev.prodottoId}</p>` : ''}
+          <h3>${prev.nome_prodotto || prev.nomeProdotto}</h3>
+          ${(prev.prodotto_id || prev.prodottoId) ? `<p style="font-size: 9pt; color: #888; margin-top: -0.8rem;">Cod. ${prev.prodotto_id || prev.prodottoId}</p>` : ''}
         </div>
 
         <div class="descrizione">
@@ -355,7 +475,7 @@ function Quotes() {
         </div>
 
         <div class="footer">
-          ${nomeNegozio} - ${indirizzo} ${pIva ? '- P.IVA ' + pIva : ''}
+          ${nomeNegozio} - ${indirizzoNegozio} ${pIva ? '- P.IVA ' + pIva : ''}
         </div>
 
         <script>
@@ -371,14 +491,15 @@ function Quotes() {
   };
 
   const handleInviaWhatsApp = (prev) => {
-    const numero = numeroWhatsApp || prev.telefonoCliente;
-    if (!numero.trim()) {
+    const numero = numeroWhatsApp || prev.telefono_cliente || prev.telefonoCliente;
+    if (!numero || !numero.trim()) {
       setMessaggio('Inserire un numero di telefono');
       return;
     }
     const nomeNegozio = negozio.nome_azienda || 'Piero Di Simone Salotti';
-    const messaggio = `Gentile ${prev.nomeCliente},\n\n` +
-      `Le inviamo il preventivo N. ${prev.numero} relativo al prodotto "${prev.nomeProdotto}".\n` +
+    const nomeCliente = prev.nome_cliente || prev.nomeCliente || 'Cliente';
+    const messaggio = `Gentile ${nomeCliente},\n\n` +
+      `Le inviamo il preventivo N. ${prev.numero} relativo al prodotto "${prev.nome_prodotto || prev.nomeProdotto}".\n` +
       `Restiamo a disposizione per eventuali chiarimenti.\n\n` +
       `Cordiali saluti,\n${nomeNegozio}`;
     const numeroPulito = numero.replace(/[^0-9]/g, '');
@@ -473,8 +594,8 @@ function Quotes() {
                   <tr key={p.numero} style={{ borderBottom: '1px solid #eee' }}>
                     <td style={{ padding: '0.8rem', fontSize: '0.85rem', fontFamily: 'monospace' }}>{p.numero}</td>
                     <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{new Date(p.data).toLocaleDateString('it-IT')}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nome_cliente}</td>
-                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.nome_prodotto}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.9rem', fontWeight: '500' }}>{p.nome_cliente || p.nomeCliente}</td>
+                    <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.nome_prodotto || p.nomeProdotto}</td>
                     <td style={{ padding: '0.8rem', fontSize: '0.85rem' }}>{p.prezzo ? `Euro ${p.prezzo}` : '-'}</td>
                     <td style={{ padding: '0.8rem' }}>
                       <span style={{
@@ -490,52 +611,10 @@ function Quotes() {
                       </span>
                     </td>
                     <td style={{ padding: '0.8rem', textAlign: 'right' }}>
-                      <button onClick={() => handleModifica({
-                        numero: p.numero,
-                        data: p.data,
-                        nomeCliente: p.nome_cliente,
-                        telefonoCliente: p.telefono_cliente,
-                        prodottoId: p.prodotto_id,
-                        nomeProdotto: p.nome_prodotto,
-                        descrizione: p.descrizione,
-                        misure: p.misure,
-                        tessuto: p.tessuto,
-                        colore: p.colore,
-                        accessori: p.accessori,
-                        prezzo: p.prezzo,
-                        note: p.note,
-                        stato: p.stato
-                      })} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
-                      <button onClick={() => handleStampaPDF({
-                        numero: p.numero,
-                        data: p.data,
-                        nomeCliente: p.nome_cliente,
-                        telefonoCliente: p.telefono_cliente,
-                        prodottoId: p.prodotto_id,
-                        nomeProdotto: p.nome_prodotto,
-                        descrizione: p.descrizione,
-                        misure: p.misure,
-                        tessuto: p.tessuto,
-                        colore: p.colore,
-                        accessori: p.accessori,
-                        prezzo: p.prezzo,
-                        note: p.note,
-                        stato: p.stato
-                      })} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
+                      <button onClick={() => handleModifica(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Modifica</button>
+                      <button onClick={() => handleStampaPDF(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>PDF</button>
                       {p.stato !== 'convertito' && (
-                        <button onClick={() => handleConvertiContratto({
-                          numero: p.numero,
-                          nomeCliente: p.nome_cliente,
-                          nomeProdotto: p.nome_prodotto,
-                          prodottoId: p.prodotto_id,
-                          descrizione: p.descrizione,
-                          misure: p.misure,
-                          tessuto: p.tessuto,
-                          colore: p.colore,
-                          accessori: p.accessori,
-                          prezzo: p.prezzo,
-                          note: p.note
-                        })} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Contratto</button>
+                        <button onClick={() => handleConvertiContratto(p)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem' }}>Contratto</button>
                       )}
                       <button onClick={() => handleElimina(p.numero)} style={{ ...buttonSecondaryStyle, padding: '0.3rem 0.6rem', fontSize: '0.7rem', color: '#c62828', borderColor: '#c62828' }}>Elimina</button>
                     </td>
@@ -563,6 +642,73 @@ function Quotes() {
         <button onClick={() => setModalita('lista')} style={buttonSecondaryStyle}>Torna alla lista</button>
       </div>
 
+      {/* DATI CLIENTE */}
+      <div style={{ marginBottom: '2rem', padding: '1.5rem', background: '#f8f8f8', border: '1px solid #e0e0e0', borderRadius: '4px' }}>
+        <h3 style={{ fontFamily: 'serif', fontSize: '1.1rem', marginBottom: '1rem', color: '#111' }}>Dati Cliente</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem' }}>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Seleziona cliente dall'archivio</label>
+            <select value={form.clienteId} onChange={handleSelezionaCliente} style={inputStyle}>
+              <option value="">-- Seleziona un cliente --</option>
+              {clienti.map(c => {
+                const nomeVis = c.tipo === 'azienda' ? (c.azienda || c.nome) : `${c.nome} ${c.cognome || ''}`.trim();
+                return <option key={c.id} value={c.id}>{nomeVis} {c.citta ? `(${c.citta})` : ''}</option>;
+              })}
+            </select>
+            <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
+              Selezionando un cliente, i campi sottostanti verranno pre-compilati automaticamente.
+            </p>
+          </div>
+          <div>
+            <label style={labelStyle}>Tipo cliente</label>
+            <input type="text" value={form.tipoCliente === 'azienda' ? 'Azienda' : 'Privato'} readOnly style={{ ...inputStyle, background: '#f0f0f0', color: '#666' }} />
+          </div>
+          <div>
+            <label style={labelStyle}>{form.tipoCliente === 'azienda' ? 'Azienda' : 'Nome'} *</label>
+            <input type="text" name="nomeCliente" value={form.nomeCliente} onChange={handleChange} placeholder={form.tipoCliente === 'azienda' ? 'Nome azienda' : 'Nome'} style={inputStyle} />
+          </div>
+          {form.tipoCliente === 'privato' && form.cognomeCliente && (
+            <div>
+              <label style={labelStyle}>Cognome</label>
+              <input type="text" value={form.cognomeCliente} readOnly style={{ ...inputStyle, background: '#f0f0f0' }} />
+            </div>
+          )}
+          {form.tipoCliente === 'azienda' && form.aziendaCliente && (
+            <div>
+              <label style={labelStyle}>Ragione sociale</label>
+              <input type="text" value={form.aziendaCliente} readOnly style={{ ...inputStyle, background: '#f0f0f0' }} />
+            </div>
+          )}
+          <div>
+            <label style={labelStyle}>Telefono</label>
+            <input type="text" name="telefonoCliente" value={form.telefonoCliente} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Email</label>
+            <input type="email" name="emailCliente" value={form.emailCliente} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label style={labelStyle}>Indirizzo</label>
+            <input type="text" name="indirizzoCliente" value={form.indirizzoCliente} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Citta</label>
+            <input type="text" name="cittaCliente" value={form.cittaCliente} onChange={handleChange} style={inputStyle} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div>
+              <label style={labelStyle}>CAP</label>
+              <input type="text" name="capCliente" value={form.capCliente} onChange={handleChange} style={inputStyle} />
+            </div>
+            <div>
+              <label style={labelStyle}>Provincia</label>
+              <input type="text" name="provinciaCliente" value={form.provinciaCliente} onChange={handleChange} style={inputStyle} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* DATI PREVENTIVO */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
         <div>
           <label style={labelStyle}>Data</label>
@@ -577,14 +723,6 @@ function Quotes() {
             <option value="convertito">Convertito in contratto</option>
           </select>
         </div>
-        <div>
-          <label style={labelStyle}>Nome cliente *</label>
-          <input type="text" name="nomeCliente" value={form.nomeCliente} onChange={handleChange} placeholder="Es. Mario Rossi" style={inputStyle} />
-        </div>
-        <div>
-          <label style={labelStyle}>Telefono cliente</label>
-          <input type="text" name="telefonoCliente" value={form.telefonoCliente} onChange={handleChange} placeholder="Es. 393331234567" style={inputStyle} />
-        </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>Prodotto dall'archivio *</label>
           <select name="prodottoId" value={form.prodottoId} onChange={handleSelezionaProdotto} style={inputStyle}>
@@ -594,12 +732,12 @@ function Quotes() {
             ))}
           </select>
           <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.4rem' }}>
-            Selezionando un prodotto, i campi sottostanti verranno pre-compilati con i dati dell'archivio. Potrai modificarli liberamente.
+            Selezionando un prodotto, i campi sottostanti verranno pre-compilati con i dati dell'archivio.
           </p>
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>Nome prodotto</label>
-          <input type="text" name="nomeProdotto" value={form.nomeProdotto} onChange={handleChange} style={{ ...inputStyle, background: '#f8f8f8' }} readOnly />
+          <input type="text" value={form.nomeProdotto} readOnly style={{ ...inputStyle, background: '#f8f8f8' }} />
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>Descrizione</label>
@@ -607,27 +745,27 @@ function Quotes() {
         </div>
         <div>
           <label style={labelStyle}>Misure</label>
-          <input type="text" name="misure" value={form.misure} onChange={handleChange} placeholder="Es. L 220 x P 90 x H 85 cm" style={inputStyle} />
+          <input type="text" name="misure" value={form.misure} onChange={handleChange} style={inputStyle} />
         </div>
         <div>
           <label style={labelStyle}>Prezzo (Euro)</label>
-          <input type="text" name="prezzo" value={form.prezzo} onChange={handleChange} placeholder="Es. 2.450,00" style={inputStyle} />
+          <input type="text" name="prezzo" value={form.prezzo} onChange={handleChange} style={inputStyle} />
         </div>
         <div>
           <label style={labelStyle}>Tessuto scelto</label>
-          <input type="text" name="tessuto" value={form.tessuto} onChange={handleChange} placeholder="Es. Velluto" style={inputStyle} />
+          <input type="text" name="tessuto" value={form.tessuto} onChange={handleChange} style={inputStyle} />
         </div>
         <div>
           <label style={labelStyle}>Colore scelto</label>
-          <input type="text" name="colore" value={form.colore} onChange={handleChange} placeholder="Es. Grigio antracite" style={inputStyle} />
+          <input type="text" name="colore" value={form.colore} onChange={handleChange} style={inputStyle} />
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>Accessori</label>
-          <input type="text" name="accessori" value={form.accessori} onChange={handleChange} placeholder="Es. Cuscini decorativi, piedi in noce" style={inputStyle} />
+          <input type="text" name="accessori" value={form.accessori} onChange={handleChange} style={inputStyle} />
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <label style={labelStyle}>Note</label>
-          <textarea name="note" value={form.note} onChange={handleChange} rows="3" placeholder="Note aggiuntive..." style={{ ...inputStyle, resize: 'vertical' }} />
+          <textarea name="note" value={form.note} onChange={handleChange} rows="3" style={{ ...inputStyle, resize: 'vertical' }} />
         </div>
       </div>
 
