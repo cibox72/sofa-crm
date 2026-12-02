@@ -11,15 +11,15 @@ function Quotes() {
   const [preventivoCorrente, setPreventivoCorrente] = useState(null);
   const [messaggio, setMessaggio] = useState('');
   const [numeroWhatsApp, setNumeroWhatsApp] = useState('');
+  const [ricerca, setRicerca] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    caricaTutto();
+    caricaDati();
   }, []);
 
-  const caricaTutto = () => {
-    setLoading(true);
+  const caricaDati = () => {
     Promise.all([
       fetch(`${API_URL}/api/preventivi`).then(r => r.json()),
       fetch(`${API_URL}/api/prodotti`).then(r => r.json()),
@@ -67,6 +67,11 @@ function Quotes() {
 
   const [form, setForm] = useState(formVuoto);
 
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+    setMessaggio('');
+  };
+
   const mappaPreventivoDaDb = (prev) => ({
     numero: prev.numero,
     data: prev.data || new Date().toISOString().split('T')[0],
@@ -92,11 +97,6 @@ function Quotes() {
     note: prev.note || '',
     stato: prev.stato || 'bozza'
   });
-
-  const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-    setMessaggio('');
-  };
 
   const handleSelezionaCliente = (e) => {
     const id = e.target.value;
@@ -174,18 +174,18 @@ function Quotes() {
     const mappato = mappaPreventivoDaDb(prev);
     setForm(mappato);
     setPreventivoCorrente(prev.numero);
-    setNumeroWhatsApp(mappato.telefonoCliente || '');
-    setMessaggio('');
+    setNumeroWhatsApp(mappato.telefonoCliente);
     setModalita('vista');
+    setMessaggio('');
   };
 
   const handleModifica = (prev) => {
     const mappato = mappaPreventivoDaDb(prev);
     setForm(mappato);
     setPreventivoCorrente(prev.numero);
-    setNumeroWhatsApp(mappato.telefonoCliente || '');
-    setMessaggio('');
+    setNumeroWhatsApp(mappato.telefonoCliente);
     setModalita('form');
+    setMessaggio('');
   };
 
   const handleElimina = (numero) => {
@@ -194,8 +194,7 @@ function Quotes() {
       fetch(`${API_URL}/api/preventivi/${encodeURIComponent(numero)}`, { method: 'DELETE' })
         .then(res => res.json())
         .then(() => {
-          const aggiornati = preventivi.filter(p => p.numero !== numero);
-          setPreventivi(aggiornati);
+          setPreventivi(preventivi.filter(p => p.numero !== numero));
           setSaving(false);
           setModalita('lista');
           setMessaggio('Preventivo eliminato');
@@ -262,17 +261,13 @@ function Quotes() {
       .then(res => res.json())
       .then(data => {
         if (data.ok) {
-          fetch(`${API_URL}/api/preventivi`)
-            .then(res => res.json())
-            .then(lista => {
-              setPreventivi(lista || []);
-              setMessaggio('Preventivo salvato correttamente');
-              setSaving(false);
-              setTimeout(() => {
-                setModalita('lista');
-                setMessaggio('');
-              }, 1200);
-            });
+          caricaDati();
+          setMessaggio('Preventivo salvato correttamente');
+          setSaving(false);
+          setTimeout(() => {
+            setModalita('lista');
+            setMessaggio('');
+          }, 1200);
         } else {
           setMessaggio('Errore nel salvataggio');
           setSaving(false);
@@ -284,17 +279,16 @@ function Quotes() {
       });
   };
 
-  const handleConvertiContratto = (datiPrev) => {
-    const numeroPrev = datiPrev.numero;
-    const nomeCli = datiPrev.nome_cliente || datiPrev.nomeCliente;
-    const telCli = datiPrev.telefono_cliente || datiPrev.telefonoCliente;
-    const nomeProd = datiPrev.nome_prodotto || datiPrev.nomeProdotto;
-    const prodId = datiPrev.prodotto_id || datiPrev.prodottoId;
-
-    if (window.confirm(`Convertire il preventivo ${numeroPrev} in contratto?`)) {
+  const handleConvertiContratto = (prev) => {
+    if (window.confirm('Convertire questo preventivo in contratto?')) {
       setSaving(true);
       const anno = new Date().getFullYear();
       const numeroContratto = `CON-${anno}-${Date.now().toString().slice(-6)}`;
+      const nomeCli = prev.nome_cliente || prev.nomeCliente;
+      const telCli = prev.telefono_cliente || prev.telefonoCliente;
+      const nomeProd = prev.nome_prodotto || prev.nomeProdotto;
+      const prodId = prev.prodotto_id || prev.prodottoId;
+
       const contratto = {
         numeroContratto,
         dataContratto: new Date().toISOString().split('T')[0],
@@ -302,11 +296,21 @@ function Quotes() {
         telefonoCliente: telCli,
         nomeProdotto: nomeProd,
         prodottoId: prodId,
-        descrizione: datiPrev.descrizione,
-        misure: datiPrev.misure,
-        tessuto: datiPrev.tessuto,
-        colore: datiPrev.colore,
-        accessori: datiPrev.accessori,
-        prezzo: datiPrev.prezzo,
+        descrizione: prev.descrizione,
+        misure: prev.misure,
+        tessuto: prev.tessuto,
+        colore: prev.colore,
+        accessori: prev.accessori,
+        prezzo: prev.prezzo,
         dataConsegna: '',
         condizioniPagamento: '30% all\'ordine, 70% alla consegna',
+        garanzia: '24 mesi su struttura e meccanismi, 12 mesi su rivestimento',
+        note: prev.note,
+        stato: 'bozza'
+      };
+
+      fetch(`${API_URL}/api/contratti`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(contratto)
+      })
